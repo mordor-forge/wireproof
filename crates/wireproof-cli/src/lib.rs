@@ -2,7 +2,7 @@
 //!
 //! The `wireproof` command line:
 //!
-//! * [`commands`]: the thirteen subcommands, writing to any [`std::io::Write`];
+//! * [`commands`]: the fourteen subcommands, writing to any [`std::io::Write`];
 //! * [`pipeline`]: the checkpointed, non-self-modifying workflow state
 //!   machine behind `wireproof run`;
 //! * [`workflow`]: the `workflow.toml` format;

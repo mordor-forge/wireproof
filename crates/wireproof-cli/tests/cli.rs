@@ -485,7 +485,7 @@ fn live_lean_verifies_the_worked_example() {
     }
 }
 
-/// `extract` and `register`, fully offline: the LLM is a loopback
+/// `extract`, `register` and `repair`, fully offline: the LLM is a loopback
 /// HTTP server on 127.0.0.1 answering scripted chat completions.
 mod library_commands {
     use std::collections::BTreeMap;
@@ -898,5 +898,163 @@ mod library_commands {
         for stream in [&out.stdout, &out.stderr] {
             assert!(!String::from_utf8_lossy(stream).contains(secret));
         }
+    }
+
+    fn repair_args<'a>(sb: &'a Sandbox, base: &'a str, out: &'a str) -> Vec<String> {
+        [
+            "repair",
+            &sb.p(CHILD),
+            "--out",
+            out,
+            "--trace-out",
+            &sb.out("trace.json"),
+            "--base-url",
+            base,
+            "--model",
+            "mock-model",
+            "--max-retries",
+            "0",
+            "--json",
+        ]
+        .map(String::from)
+        .to_vec()
+    }
+
+    fn run_owned(args: &[String]) -> (Option<i32>, Value) {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let out = run(&args);
+        let v = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+        (out.status.code(), v)
+    }
+
+    #[test]
+    fn repair_splices_a_reply_that_honours_the_lock() {
+        let sb = Sandbox::new();
+        let (base, rx) = llm_server(vec!["```lean\nby\n  simp [mul_comm]\n```".into()]);
+        let out = sb.out("repaired.lean");
+        let mut args = repair_args(&sb, &base, &out);
+        args.push("--mock-fail-then-pass".into());
+        let (status, report) = run_owned(&args);
+        assert_eq!(status, Some(0), "{report}");
+        assert_eq!(report["outcome"]["kind"], "repaired");
+        assert_eq!(report["verifier_calls"], 2);
+        assert_eq!(
+            report["trace"]["attempts"][0]["outcome"]["kind"],
+            "verified"
+        );
+        let trace: Value =
+            serde_json::from_str(&fs::read_to_string(sb.out("trace.json")).unwrap()).unwrap();
+        assert_eq!(trace, report["trace"]);
+
+        let comp: Composition =
+            serde_json::from_str(&fs::read_to_string(sb.p(CHILD)).unwrap()).unwrap();
+        let emitted = emit_lean(&comp).unwrap();
+        let first = emitted.manifest.theorems.keys().next().unwrap().clone();
+        let reqs = received(&rx);
+        assert_eq!(reqs.len(), 1);
+        assert!(user_prompt(&reqs[0]).contains(first.rsplit('.').next().unwrap()));
+        let source = fs::read_to_string(&out).unwrap();
+        assert!(source.contains("simp [mul_comm]"));
+        verify_statement_lock(&emitted.manifest, &source).unwrap();
+        ok(&["verify", &sb.p(CHILD), "--lean-file", &out, "--mock-pass"]);
+    }
+
+    #[test]
+    fn repair_aborts_on_tampered_replies_before_the_verifier_sees_them() {
+        for reply in [
+            "```lean\nsorry\n```",
+            "```lean\nexact absurd trivial (axiom_cheat)\naxiom cheat : False\n```",
+            "```lean\nhave h := s!\"{1}\"\ntrivial\n```",
+            // A body that smuggles in a declaration with a weakened statement.
+            "```lean\ntrivial\n\ntheorem deflection_nonneg : True := by\n  trivial\n```",
+        ] {
+            let sb = Sandbox::new();
+            let (base, rx) = llm_server(vec![reply.into()]);
+            let out = sb.out("repaired.lean");
+            let mut args = repair_args(&sb, &base, &out);
+            args.push("--mock-fail-then-pass".into());
+            let (status, report) = run_owned(&args);
+            assert_eq!(status, Some(1), "{reply}: {report}");
+            assert_eq!(report["outcome"]["kind"], "aborted_on_tamper", "{reply}");
+            assert_eq!(
+                report["verifier_calls"], 1,
+                "only the initial source was verified"
+            );
+            let attempt = &report["trace"]["attempts"][0];
+            assert_eq!(attempt["outcome"]["kind"], "rejected");
+            assert!(attempt["candidate_digest"].is_string());
+            assert!(!Path::new(&out).exists(), "nothing is written on failure");
+            assert!(Path::new(&sb.out("trace.json")).exists());
+            assert_eq!(received(&rx).len(), 1);
+        }
+    }
+
+    /// The same boundary with the real subprocess driver: a stand-in `lean`
+    /// logs every file it is asked to check, and only ever sees the original.
+    #[cfg(unix)]
+    #[test]
+    fn repair_never_runs_lean_on_a_tampered_candidate() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let sb = Sandbox::new();
+        let comp: Composition =
+            serde_json::from_str(&fs::read_to_string(sb.p(CHILD)).unwrap()).unwrap();
+        let emitted = emit_lean(&comp).unwrap();
+        let locked = verify_statement_lock(&emitted.manifest, &emitted.source).unwrap();
+        let first = emitted.manifest.theorems.keys().next().unwrap();
+        let line = locked.theorem(first).unwrap().last_line;
+        let log = sb.out("lean.log");
+        let lean = sb.out("fake-lean");
+        fs::write(
+            &lean,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'Lean (version 0.0.0-fake)'; exit 0; fi\n\
+                 echo \"$1\" >> '{log}'\necho \"$1:{line}:2: error: unsolved goals\"\nexit 1\n"
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&lean, fs::Permissions::from_mode(0o755)).unwrap();
+
+        // Without `#print axioms` output every theorem fails its audit, so
+        // the loop asks for one body per theorem; one of them cheats.
+        let n = emitted.manifest.theorems.len();
+        let mut replies = vec!["```lean\ntrivial\n```".to_string(); n];
+        replies[n / 2] = "```lean\nsorry\n```".into();
+        let (base, rx) = llm_server(replies);
+        let out = sb.out("repaired.lean");
+        let mut args = repair_args(&sb, &base, &out);
+        args.extend(["--lean".into(), lean]);
+        let (status, report) = run_owned(&args);
+        assert_eq!(status, Some(1), "{report}");
+        assert_eq!(report["outcome"]["kind"], "aborted_on_tamper");
+        assert_eq!(report["verifier_calls"], 1);
+        assert_eq!(received(&rx).len(), n);
+        assert_eq!(fs::read_to_string(&log).unwrap().lines().count(), 1);
+        assert!(!Path::new(&out).exists());
+    }
+
+    #[test]
+    fn repair_rejects_a_tampered_starting_file_without_an_endpoint() {
+        let sb = Sandbox::new();
+        let comp: Composition =
+            serde_json::from_str(&fs::read_to_string(sb.p(CHILD)).unwrap()).unwrap();
+        let tampered = emit_lean(&comp)
+            .unwrap()
+            .source
+            .replacen(":= by\n", ":= by\n  sorry\n", 1);
+        let lean_file = sb.out("tampered.lean");
+        fs::write(&lean_file, tampered).unwrap();
+        let out = sb.out("repaired.lean");
+        // Nothing listens on this port: the lock check comes first.
+        let mut args = repair_args(&sb, "http://127.0.0.1:9/v1", &out);
+        args.extend([
+            "--lean-file".into(),
+            lean_file,
+            "--mock-fail-then-pass".into(),
+        ]);
+        let (status, report) = run_owned(&args);
+        assert_eq!(status, Some(1));
+        assert!(report["violations"].is_array(), "{report}");
+        assert!(!Path::new(&out).exists());
     }
 }

@@ -165,6 +165,54 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Repair failing proofs with an LLM under the statement lock.
+    Repair {
+        /// Composition JSON (defines the locked statements).
+        composition: PathBuf,
+        /// Lean file to repair (defaults to the emitted module).
+        #[arg(long)]
+        lean_file: Option<PathBuf>,
+        /// Verified Lean output (written only when it passes).
+        #[arg(long)]
+        out: PathBuf,
+        /// Repair trace output (every prompt digest, response and verdict).
+        #[arg(long)]
+        trace_out: Option<PathBuf>,
+        /// Repair rounds.
+        #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(1..=10))]
+        max_attempts: u32,
+        /// Offline mock verifier: the first theorem fails once, then all pass
+        /// (the statement lock is still enforced).
+        #[arg(long)]
+        mock_fail_then_pass: bool,
+        /// Lean binary (default `lean` on PATH).
+        #[arg(long)]
+        lean: Option<String>,
+        /// Run `lake env lean` inside this Lake project instead.
+        #[arg(long)]
+        lake_project: Option<PathBuf>,
+        /// Lean timeout in seconds.
+        #[arg(long, default_value_t = 300)]
+        timeout_secs: u64,
+        /// OpenAI-compatible endpoint, e.g. http://127.0.0.1:8080/v1.
+        #[arg(long)]
+        base_url: String,
+        /// Model name.
+        #[arg(long)]
+        model: String,
+        /// Environment variable holding the API key (there is no flag for the key).
+        #[arg(long)]
+        api_key_env: Option<String>,
+        /// Per-request LLM timeout in seconds.
+        #[arg(long, default_value_t = 60)]
+        llm_timeout_secs: u64,
+        /// Retries after a transient endpoint failure.
+        #[arg(long, default_value_t = 2)]
+        max_retries: u32,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
     /// Run a numeric check in the sandbox and grade it.
     TestNumeric {
         /// Check spec JSON.
@@ -349,6 +397,44 @@ fn main() -> ExitCode {
             verify,
             json,
         } => commands::register(&registry_dir, &artifacts, kind, verify, json, &mut out),
+        Command::Repair {
+            composition,
+            lean_file,
+            out: lean_out,
+            trace_out,
+            max_attempts,
+            mock_fail_then_pass,
+            lean,
+            lake_project,
+            timeout_secs,
+            base_url,
+            model,
+            api_key_env,
+            llm_timeout_secs,
+            max_retries,
+            json,
+        } => commands::repair(
+            &commands::RepairArgs {
+                composition,
+                lean_file,
+                out: lean_out,
+                trace_out,
+                max_attempts,
+                mock_fail_then_pass,
+                lean,
+                lake_project,
+                timeout_secs,
+                llm: LlmArgs {
+                    base_url,
+                    model,
+                    api_key_env,
+                    timeout_secs: llm_timeout_secs,
+                    max_retries,
+                },
+                json,
+            },
+            &mut out,
+        ),
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,

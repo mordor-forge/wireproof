@@ -30,9 +30,11 @@ use crate::{CliError, Outcome};
 
 mod extract;
 mod register;
+mod repair;
 
 pub use extract::{ExtractArgs, LlmArgs, extract};
 pub use register::{ArtifactKind, register};
+pub use repair::{RepairArgs, repair};
 
 fn w(out: &mut dyn Write, text: impl AsRef<str>) -> Result<(), CliError> {
     out.write_all(text.as_ref().as_bytes())
