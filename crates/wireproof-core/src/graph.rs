@@ -407,6 +407,8 @@ pub enum IssueCode {
     EmptyClaimStatement,
     /// A claim requires an assumption no map declares.
     UnknownAssumption,
+    /// A standalone law map declares no output.
+    MissingOutput,
 }
 
 /// One validation finding.
@@ -498,6 +500,72 @@ impl Collector {
     }
 }
 
+/// The per-map checks shared by [`validate_composition`] and
+/// [`validate_law_map`]: non-empty id, ports with names and symbols, unique
+/// port names, well-formed domains, unique assumption ids.
+fn check_map(c: &mut Collector, loc: &str, map: &LawMap) {
+    if map.id.trim().is_empty() {
+        c.error(IssueCode::EmptyIdentifier, loc, "map id is empty");
+    }
+    let mut names = BTreeSet::new();
+    for port in map.inputs.iter().chain(&map.outputs) {
+        if port.name.trim().is_empty() || port.symbol.trim().is_empty() {
+            c.error(
+                IssueCode::EmptyIdentifier,
+                loc,
+                "port with empty name or symbol",
+            );
+        }
+        if !names.insert(port.name.as_str()) {
+            c.error(
+                IssueCode::DuplicatePortName,
+                format!("{loc}.{}", port.name),
+                format!("port name `{}` is declared more than once", port.name),
+            );
+        }
+        if let Err(e) = port.domain.validate() {
+            c.error(
+                IssueCode::InvalidDomain,
+                format!("{loc}.{}", port.name),
+                format!("invalid domain {}: {e}", port.domain),
+            );
+        }
+    }
+    let mut ids = BTreeSet::new();
+    for a in &map.assumptions {
+        if !ids.insert(a.id.as_str()) {
+            c.error(
+                IssueCode::DuplicateAssumptionId,
+                loc,
+                format!("assumption id `{}` is declared more than once", a.id),
+            );
+        }
+    }
+}
+
+/// Statically validates a standalone law map, as it is registered or
+/// extracted from a document.
+///
+/// Runs the per-map checks of [`validate_composition`] plus two that matter
+/// for a map on its own: a non-empty name and at least one output. Every
+/// finding is an error; an empty result means the map is valid.
+pub fn validate_law_map(map: &LawMap) -> Vec<ValidationIssue> {
+    let mut c = Collector { issues: Vec::new() };
+    let loc = format!("map {}", map.id);
+    check_map(&mut c, &loc, map);
+    if map.name.trim().is_empty() {
+        c.error(IssueCode::EmptyIdentifier, &loc, "map name is empty");
+    }
+    if map.outputs.is_empty() {
+        c.error(
+            IssueCode::MissingOutput,
+            &loc,
+            "a law map needs at least one output",
+        );
+    }
+    c.issues
+}
+
 /// Statically validates a composition.
 ///
 /// Checks: unique node ids and port names, known maps, valid wire endpoints
@@ -534,42 +602,8 @@ pub fn validate_composition(comp: &Composition) -> ValidationReport {
                 format!("map stored under key `{key}` declares id `{}`", map.id),
             );
         }
-        if map.id.trim().is_empty() {
-            c.error(IssueCode::EmptyIdentifier, &loc, "map id is empty");
-        }
-        let mut names = BTreeSet::new();
-        for port in map.inputs.iter().chain(&map.outputs) {
-            if port.name.trim().is_empty() || port.symbol.trim().is_empty() {
-                c.error(
-                    IssueCode::EmptyIdentifier,
-                    &loc,
-                    "port with empty name or symbol",
-                );
-            }
-            if !names.insert(port.name.as_str()) {
-                c.error(
-                    IssueCode::DuplicatePortName,
-                    format!("{loc}.{}", port.name),
-                    format!("port name `{}` is declared more than once", port.name),
-                );
-            }
-            if let Err(e) = port.domain.validate() {
-                c.error(
-                    IssueCode::InvalidDomain,
-                    format!("{loc}.{}", port.name),
-                    format!("invalid domain {}: {e}", port.domain),
-                );
-            }
-        }
-        let mut ids = BTreeSet::new();
+        check_map(&mut c, &loc, map);
         for a in &map.assumptions {
-            if !ids.insert(a.id.as_str()) {
-                c.error(
-                    IssueCode::DuplicateAssumptionId,
-                    &loc,
-                    format!("assumption id `{}` is declared more than once", a.id),
-                );
-            }
             all_assumptions.insert(a.id.clone());
             all_assumptions.insert(format!("{}::{}", map.id, a.id));
         }
@@ -1198,5 +1232,46 @@ pub(crate) mod tests {
         assert!(!is_lean_ident("1abc"));
         assert!(!is_lean_ident("a-b"));
         assert!(!is_lean_ident(""));
+    }
+    #[test]
+    fn standalone_law_maps_get_the_composition_checks_and_more() {
+        let comp = beam();
+        for map in comp.maps.values() {
+            assert_eq!(validate_law_map(map), vec![], "{}", map.id);
+        }
+        let mut m = comp.maps["beam_rigidity"].clone();
+        m.name = " ".into();
+        m.outputs.clear();
+        let dup = m.inputs[0].clone();
+        m.inputs.push(dup);
+        m.inputs[0].domain = DomainBound::interval(Some(f64::NAN), None, true, true);
+        let ass = Assumption {
+            id: "a".into(),
+            expression: "x > 0".into(),
+            description: String::new(),
+        };
+        m.assumptions = vec![ass.clone(), ass];
+        let codes: Vec<IssueCode> = validate_law_map(&m).iter().map(|i| i.code).collect();
+        assert_eq!(
+            codes,
+            vec![
+                IssueCode::InvalidDomain,
+                IssueCode::DuplicatePortName,
+                IssueCode::DuplicateAssumptionId,
+                IssueCode::EmptyIdentifier,
+                IssueCode::MissingOutput,
+            ]
+        );
+        assert!(
+            validate_law_map(&m)
+                .iter()
+                .all(|i| i.severity == Severity::Error)
+        );
+        // Inside a composition the same map reports the shared checks only.
+        let mut comp = comp;
+        comp.maps.insert(m.id.clone(), m);
+        let r = validate_composition(&comp);
+        assert!(r.has_error(IssueCode::DuplicateAssumptionId));
+        assert!(!r.has(IssueCode::MissingOutput));
     }
 }

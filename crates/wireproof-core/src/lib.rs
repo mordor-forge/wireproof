@@ -34,6 +34,7 @@ pub use fault_bench::{FaultBenchReport, FaultKind, run_fault_benchmark};
 pub use graph::{
     Assumption, Claim, Composition, FeedbackSpec, IssueCode, LawMap, NodeInstance, Port, PortRef,
     Severity, SourceRef, ValidationIssue, ValidationReport, Wire, validate_composition,
+    validate_law_map,
 };
 pub use mutation::{MutationDiff, MutationOp, MutationPlan, apply_mutation, apply_plan};
 pub use receipts::{
