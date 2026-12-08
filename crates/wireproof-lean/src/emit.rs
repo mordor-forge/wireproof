@@ -22,7 +22,7 @@ use crate::statement_lock::{BANNED_TOKENS, LockViolation, StatementLockManifest,
 /// Default tactic for claims without `proof_lean`.
 pub const DEFAULT_PROOF: &str = "grind";
 
-/// Lean keywords that cannot be used as binder names.
+/// Lean keywords that cannot be used as binder or claim names.
 const LEAN_KEYWORDS: &[&str] = &[
     "at",
     "by",
@@ -119,6 +119,8 @@ pub fn sanitize(name: &str) -> String {
     s
 }
 
+/// Checks a name used as a binder or declaration name: a plain identifier,
+/// neither a keyword nor a banned token.
 fn check_binder(name: &str, ctx: &str) -> Result<(), EmitError> {
     let bad = |reason: &str| EmitError::InvalidName {
         name: name.to_string(),
@@ -136,9 +138,12 @@ fn check_binder(name: &str, ctx: &str) -> Result<(), EmitError> {
     Ok(())
 }
 
+/// Makes `s` safe inside any comment the emitter writes, block (`/-- … -/`)
+/// or line (`-- …`).
 fn doc(s: &str) -> String {
-    // Keep comments single-line, unable to close early or to open a nested
-    // block comment (Lean block comments nest).
+    // Keep comments single-line (a newline would end a `--` comment and let
+    // the rest run as Lean), unable to close early or to open a nested block
+    // comment (Lean block comments nest).
     s.replace("-/", "- /")
         .replace("/-", "/ -")
         .replace('\n', " ")
@@ -292,12 +297,7 @@ pub fn emit_lean(comp: &Composition) -> Result<EmittedLean, EmitError> {
         }
         for a in &map.assumptions {
             let _ = writeln!(s);
-            let _ = writeln!(
-                s,
-                "-- assumption `{}`: {}",
-                a.id,
-                a.expression.replace('\n', " ")
-            );
+            let _ = writeln!(s, "-- assumption `{}`: {}", doc(&a.id), doc(&a.expression));
         }
         for port in map.inputs.iter().chain(&map.outputs) {
             if let Some(pred) = port.domain.lean_predicate("x") {
@@ -360,7 +360,8 @@ pub fn emit_lean(comp: &Composition) -> Result<EmittedLean, EmitError> {
                 let _ = writeln!(
                     s,
                     "-- `{}.{}`: no closed-form composition equation (missing lean_expr or feedback)",
-                    r.node, r.port
+                    doc(&r.node),
+                    doc(&r.port)
                 );
                 continue;
             };
@@ -385,12 +386,7 @@ pub fn emit_lean(comp: &Composition) -> Result<EmittedLean, EmitError> {
         let _ = writeln!(s, "/-! ## Claims -/");
     }
     for claim in &comp.claims {
-        if !is_lean_ident(&claim.id) || BANNED_TOKENS.contains(&claim.id.as_str()) {
-            return Err(EmitError::InvalidName {
-                name: claim.id.clone(),
-                reason: "claim id must be a plain Lean identifier".into(),
-            });
-        }
+        check_binder(&claim.id, "claim id")?;
         if claim.statement_lean.contains("--") || claim.statement_lean.contains("/-") {
             return Err(EmitError::InvalidName {
                 name: claim.id.clone(),
@@ -631,6 +627,43 @@ pub(crate) mod tests {
         comp.name = "x -/ axiom evil : False /-".into();
         let out = emit_lean(&comp).unwrap();
         assert!(!out.source.contains("x -/ axiom"));
+    }
+
+    #[test]
+    fn line_comment_fields_cannot_inject_commands() {
+        let injected = "x\ninstance : Inhabited Nat := ⟨1⟩";
+        let mut comp = beam();
+        comp.maps
+            .get_mut("beam_rigidity")
+            .unwrap()
+            .assumptions
+            .push(wireproof_core::graph::Assumption {
+                id: injected.into(),
+                expression: injected.into(),
+                description: String::new(),
+            });
+        // An output without a closed form is reported in a `--` comment.
+        comp.boundary_outputs.push(PortRef::new(injected, injected));
+        let out = emit_lean(&comp).unwrap();
+        assert!(
+            !out.source.lines().any(|l| l.starts_with("instance")),
+            "{}",
+            out.source
+        );
+        assert!(out.source.contains("-- assumption `x instance"));
+        assert!(out.source.contains("-- `x instance"));
+    }
+
+    #[test]
+    fn claim_ids_cannot_be_lean_keywords() {
+        for id in ["end", "theorem", "namespace", "fun", "sorry"] {
+            let mut comp = beam();
+            comp.claims[0].id = id.into();
+            assert!(
+                matches!(emit_lean(&comp), Err(EmitError::InvalidName { .. })),
+                "claim id `{id}` was emitted"
+            );
+        }
     }
 
     #[test]
