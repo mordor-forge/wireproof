@@ -1,0 +1,26 @@
+[package]
+name = "wireproof-llm"
+description = "Provider-agnostic document ingestion and OpenAI-compatible LLM client for wireproof, with deterministic offline mocks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = ["tls"]
+# HTTPS support for remote endpoints (rustls). Plain-HTTP loopback endpoints
+# work without it.
+tls = ["ureq/rustls"]
+
+[dependencies]
+wireproof-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
