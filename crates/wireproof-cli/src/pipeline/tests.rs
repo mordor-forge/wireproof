@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use wireproof_lean::{MockLeanVerifier, MockOutcome};
-use wireproof_runner::MockRunner;
+use wireproof_runner::{MockRunner, NumericRun};
 
 const PASSING_STDOUT: &str = r#"{"metrics": {"thermal_strain": 0.0018, "stiffness_ratio_fd": 1.045, "stiffness_ratio_rel_error": 1e-12, "tip_deflection_rel_error": 1e-7}}"#;
 
@@ -463,4 +463,130 @@ fn numeric_failures_and_misbound_specs_are_final() {
         panic!("misbound spec passed");
     };
     assert!(reason.contains("bound to composition"), "{reason}");
+}
+
+/// Rewrites a recorded artifact the way an attacker with write access to the
+/// run directory would: the file, its recorded digest and its verdict digest.
+fn reseal(fx: &Fixture, name: &str, bytes: &[u8]) {
+    let mut state = fx.state();
+    let a = state.artifacts.get_mut(name).unwrap();
+    fs::write(fx.run_dir.join(&a.path), bytes).unwrap();
+    a.sha256 = sha256_hex(bytes);
+    let digest = a.sha256.clone();
+    for v in state.verdicts.iter_mut().filter(|v| v.artifact == name) {
+        v.sha256 = digest.clone();
+    }
+    save_state(&fx.run_dir, &state).unwrap();
+}
+
+#[test]
+fn stage_files_outside_the_spec_dir_are_never_read() {
+    for escape in ["../outside.txt", "/etc/hostname"] {
+        let fx = Fixture::new();
+        fs::write(fx.base.join("../outside.txt"), "host secret").unwrap();
+        let spec_path = fx.base.join("check_spec.json");
+        let mut spec: NumericCheckSpec = read_json(&spec_path).unwrap();
+        spec.stage_files.push(escape.into());
+        fs::write(&spec_path, pretty_json(&spec).unwrap()).unwrap();
+        let err = fx.run_mock(&RunOptions::default()).unwrap_err();
+        assert!(err.to_string().contains(escape), "{escape}: {err}");
+        assert!(!fx.run_dir.exists(), "{escape}: a run was started");
+    }
+}
+
+#[test]
+fn artifact_paths_in_run_state_cannot_leave_the_run_dir() {
+    let fx = Fixture::new();
+    fx.run_mock(&until(Stage::LeanVerified)).unwrap();
+    let clean = fx.state();
+    // A byte-identical copy outside the run directory passes the digest check,
+    // so only the path itself can give the redirection away.
+    let outside = fx.run_dir.parent().unwrap().join("lock_copy.json");
+    fs::copy(fx.run_dir.join("lock.json"), &outside).unwrap();
+    for path in [
+        "../lock_copy.json".to_string(),
+        outside.to_string_lossy().into_owned(),
+        "./lock.json/".to_string() + "../lock.json",
+    ] {
+        let mut forged = clean.clone();
+        forged.artifacts.get_mut("lock").unwrap().path = path.clone();
+        save_state(&fx.run_dir, &forged).unwrap();
+        let err = fx.run_mock(&resume()).unwrap_err();
+        assert!(
+            matches!(&err, PipelineError::ArtifactTampered { name, .. } if name == "lock"),
+            "{path}: {err}"
+        );
+    }
+}
+
+#[test]
+fn swapping_the_lean_source_after_verification_is_detected() {
+    let fx = Fixture::new();
+    fx.run_mock(&RunOptions::default()).unwrap();
+    // Replace the verified source (re-sealed), keep the passing certificate.
+    let source = fs::read_to_string(fx.run_dir.join("candidate.lean")).unwrap();
+    reseal(
+        &fx,
+        "candidate_lean",
+        source.replace("grind", "sorry").as_bytes(),
+    );
+    let err = fx.run_mock(&resume()).unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            PipelineError::EvidenceMismatch {
+                stage: Stage::LeanVerified,
+                ..
+            }
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn receipts_bound_to_another_composition_are_rejected() {
+    // Forged after the fact: the receipt names another composition.
+    let fx = Fixture::new();
+    fx.run_mock(&RunOptions::default()).unwrap();
+    let mut receipt: NumericCheckReceipt = read_json(&fx.run_dir.join("receipt.json")).unwrap();
+    receipt.composition_digest = "0".repeat(64);
+    reseal(&fx, "receipt", pretty_json(&receipt).unwrap().as_bytes());
+    let err = fx.run_mock(&resume()).unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            PipelineError::EvidenceMismatch {
+                stage: Stage::NumericVerified,
+                ..
+            }
+        ),
+        "{err}"
+    );
+
+    // Returned by the runner: a receipt for another composition is no evidence.
+    struct Misbinding(MockRunner);
+    impl NumericRunner for Misbinding {
+        fn run(&self, spec: &NumericCheckSpec, base: &Path) -> Result<NumericRun, RunnerError> {
+            let mut run = self.0.run(spec, base)?;
+            run.receipt.composition_digest = "0".repeat(64);
+            Ok(run)
+        }
+    }
+    let fx = Fixture::new();
+    let state = fx
+        .run(
+            &MockLeanVerifier::always_pass(),
+            "mock",
+            &Misbinding(passing_runner()),
+            &RunOptions::default(),
+        )
+        .unwrap();
+    let RunStatus::Failed {
+        stage, transient, ..
+    } = &state.status
+    else {
+        panic!("misbound receipt accepted: {:?}", state.status);
+    };
+    assert_eq!((*stage, *transient), (Stage::NumericVerified, false));
+    assert!(!fx.run_dir.join("receipt.json").exists());
 }

@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use wireproof_core::graph::{Composition, validate_composition};
@@ -33,6 +33,7 @@ use wireproof_lean::{
     verify_statement_lock,
 };
 use wireproof_llm::LlmClient;
+use wireproof_runner::spec::check_relative;
 use wireproof_runner::{NumericCheckSpec, NumericRunner, RunnerError};
 
 use crate::CliError;
@@ -113,7 +114,7 @@ pub enum RunStatus {
 /// A file written by the run, bound by digest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Artifact {
-    /// Path relative to the run directory.
+    /// File name inside the run directory (never a path: see [`artifact_file`]).
     pub path: String,
     /// SHA-256 of the bytes.
     pub sha256: String,
@@ -493,6 +494,12 @@ fn input_digests(
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
         for f in &spec.stage_files {
+            check_relative(f).map_err(|reason| {
+                CliError::Usage(format!(
+                    "check spec `{}`: stage file `{f}`: {reason}",
+                    numeric.spec
+                ))
+            })?;
             let key = if prefix.is_empty() {
                 f.clone()
             } else {
@@ -502,6 +509,20 @@ fn input_digests(
         }
     }
     Ok(map)
+}
+
+/// Where a recorded artifact lives. The supervisor only ever records plain
+/// file names directly inside the run directory, so any other path in
+/// `run_state.json` was tampered with and is never opened.
+fn artifact_file(run_dir: &Path, name: &str, a: &Artifact) -> Result<PathBuf, PipelineError> {
+    let mut parts = Path::new(&a.path).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(_)), None) => Ok(run_dir.join(&a.path)),
+        _ => Err(PipelineError::ArtifactTampered {
+            name: name.to_string(),
+            path: a.path.clone(),
+        }),
+    }
 }
 
 fn check_integrity(
@@ -540,7 +561,7 @@ fn check_integrity(
         });
     }
     for (name, a) in &state.artifacts {
-        let ok = file_digest(&run_dir.join(&a.path)).is_ok_and(|d| d == a.sha256);
+        let ok = file_digest(&artifact_file(run_dir, name, a)?).is_ok_and(|d| d == a.sha256);
         if !ok {
             return Err(PipelineError::ArtifactTampered {
                 name: name.clone(),
@@ -574,7 +595,7 @@ fn evidence<T: serde::de::DeserializeOwned>(
         .artifacts
         .get(name)
         .ok_or_else(|| mismatch(format!("artifact `{name}` was never recorded")))?;
-    read_json(&run_dir.join(&a.path)).map_err(|e| mismatch(e.to_string()))
+    read_json(&artifact_file(run_dir, name, a)?).map_err(|e| mismatch(e.to_string()))
 }
 
 /// Re-derives every verdict from its evidence so that editing
@@ -639,6 +660,19 @@ fn check_evidence(
                 "certificate is bound to another lock or composition",
             ));
         }
+        // The certificate covers the repaired source if repair succeeded,
+        // otherwise the candidate; the artifact digests are already checked
+        // against the bytes on disk.
+        let source = state
+            .artifacts
+            .get("verified_lean")
+            .or_else(|| state.artifacts.get("candidate_lean"));
+        if source.is_none_or(|a| a.sha256 != cert.source_digest) {
+            return Err(mismatch(
+                Stage::LeanVerified,
+                "certificate is bound to another Lean source",
+            ));
+        }
     }
     if state.stage >= Stage::NumericVerified {
         if let Some(numeric) = &workflow.numeric {
@@ -655,6 +689,12 @@ fn check_evidence(
                 return Err(mismatch(
                     Stage::NumericVerified,
                     "receipt is bound to another check spec",
+                ));
+            }
+            if Some(&receipt.composition_digest) != state.composition_digest.as_ref() {
+                return Err(mismatch(
+                    Stage::NumericVerified,
+                    "receipt is bound to another composition",
                 ));
             }
         }
@@ -732,7 +772,9 @@ impl Ctx<'_, '_> {
             .artifacts
             .get(name)
             .ok_or_else(|| StepError::Final(format!("artifact `{name}` was never recorded")))?;
-        let bytes = read_bytes(&self.run_dir.join(&a.path))?;
+        let path =
+            artifact_file(self.run_dir, name, a).map_err(|e| StepError::Final(e.to_string()))?;
+        let bytes = read_bytes(&path)?;
         if sha256_hex(&bytes) != a.sha256 {
             return Err(StepError::Final(format!(
                 "artifact `{name}` changed on disk; refusing to continue"
@@ -972,9 +1014,11 @@ impl Ctx<'_, '_> {
                 }
             })?;
         let receipt: NumericCheckReceipt = run.receipt;
-        if receipt.spec_digest != spec.digest() {
+        if receipt.spec_digest != spec.digest()
+            || Some(&receipt.composition_digest) != state.composition_digest.as_ref()
+        {
             return Err(StepError::Final(
-                "receipt does not bind to the check spec".into(),
+                "receipt does not bind to the check spec and composition".into(),
             ));
         }
         self.record(
