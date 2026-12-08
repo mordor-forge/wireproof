@@ -37,6 +37,9 @@ toml = "0.9"
 unsafe_code = "deny"
 unused_qualifications = "warn"
 missing_debug_implementations = "warn"
+# `cfg(anneal)` only gates the inert `anneal::spec` contracts in
+# `wireproof-si`; no build ever sets it.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(anneal)"] }
 
 [workspace.lints.clippy]
 dbg_macro = "warn"

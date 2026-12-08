@@ -1,0 +1,174 @@
+{
+  "columns": "1-based Unicode scalar values",
+  "entries": [
+    {
+      "lean_decl": "Spec.fn0_id",
+      "lean_line_end": 34,
+      "lean_line_start": 32,
+      "rust": {
+        "end_byte": 1111,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 36,
+        "hi_line": 20,
+        "lo_col": 5,
+        "lo_line": 20,
+        "start_byte": 1080
+      }
+    },
+    {
+      "lean_decl": "Spec.fn0_sig",
+      "lean_line_end": 38,
+      "lean_line_start": 36,
+      "rust": {
+        "end_byte": 1111,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 36,
+        "hi_line": 20,
+        "lo_col": 5,
+        "lo_line": 20,
+        "start_byte": 1080
+      }
+    },
+    {
+      "lean_decl": "Spec.fn0_post",
+      "lean_line_end": 43,
+      "lean_line_start": 40,
+      "rust": {
+        "end_byte": 1072,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 85,
+        "hi_line": 19,
+        "lo_col": 40,
+        "lo_line": 19,
+        "start_byte": 1027
+      }
+    },
+    {
+      "lean_decl": "Spec.fn0_contract",
+      "lean_line_end": 49,
+      "lean_line_start": 45,
+      "rust": {
+        "end_byte": 1075,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 88,
+        "hi_line": 19,
+        "lo_col": 1,
+        "lo_line": 19,
+        "start_byte": 988
+      }
+    },
+    {
+      "lean_decl": "Spec.fn1_id",
+      "lean_line_end": 53,
+      "lean_line_start": 51,
+      "rust": {
+        "end_byte": 1556,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 36,
+        "hi_line": 32,
+        "lo_col": 5,
+        "lo_line": 32,
+        "start_byte": 1525
+      }
+    },
+    {
+      "lean_decl": "Spec.fn1_sig",
+      "lean_line_end": 57,
+      "lean_line_start": 55,
+      "rust": {
+        "end_byte": 1556,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 36,
+        "hi_line": 32,
+        "lo_col": 5,
+        "lo_line": 32,
+        "start_byte": 1525
+      }
+    },
+    {
+      "lean_decl": "Spec.fn1_post",
+      "lean_line_end": 62,
+      "lean_line_start": 59,
+      "rust": {
+        "end_byte": 1517,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 85,
+        "hi_line": 31,
+        "lo_col": 40,
+        "lo_line": 31,
+        "start_byte": 1472
+      }
+    },
+    {
+      "lean_decl": "Spec.fn1_contract",
+      "lean_line_end": 68,
+      "lean_line_start": 64,
+      "rust": {
+        "end_byte": 1520,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 88,
+        "hi_line": 31,
+        "lo_col": 1,
+        "lo_line": 31,
+        "start_byte": 1433
+      }
+    },
+    {
+      "lean_decl": "Spec.fn2_id",
+      "lean_line_end": 72,
+      "lean_line_start": 70,
+      "rust": {
+        "end_byte": 1325,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 36,
+        "hi_line": 26,
+        "lo_col": 5,
+        "lo_line": 26,
+        "start_byte": 1294
+      }
+    },
+    {
+      "lean_decl": "Spec.fn2_sig",
+      "lean_line_end": 76,
+      "lean_line_start": 74,
+      "rust": {
+        "end_byte": 1325,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 36,
+        "hi_line": 26,
+        "lo_col": 5,
+        "lo_line": 26,
+        "start_byte": 1294
+      }
+    },
+    {
+      "lean_decl": "Spec.fn2_post",
+      "lean_line_end": 81,
+      "lean_line_start": 78,
+      "rust": {
+        "end_byte": 1286,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 85,
+        "hi_line": 25,
+        "lo_col": 40,
+        "lo_line": 25,
+        "start_byte": 1241
+      }
+    },
+    {
+      "lean_decl": "Spec.fn2_contract",
+      "lean_line_end": 87,
+      "lean_line_start": 83,
+      "rust": {
+        "end_byte": 1289,
+        "file": "crates/wireproof-si/src/kernel.rs",
+        "hi_col": 88,
+        "hi_line": 25,
+        "lo_col": 1,
+        "lo_line": 25,
+        "start_byte": 1202
+      }
+    }
+  ],
+  "schema_version": 1
+}

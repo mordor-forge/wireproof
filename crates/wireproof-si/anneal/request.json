@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "compilation": {
+    "source_root": "../src",
+    "crate_root": "kernel.rs",
+    "crate_name": "wireproof_si_kernel",
+    "source_files": [
+      "kernel.rs"
+    ]
+  },
+  "scope": {
+    "kind": "selected_unit",
+    "roots": [
+      "exp_add",
+      "exp_sub",
+      "exp_mul"
+    ]
+  },
+  "proof": {
+    "source_root": ".",
+    "sources": [
+      {
+        "module": "Spec",
+        "path": "Spec.lean",
+        "role": "specification"
+      },
+      {
+        "module": "Proof",
+        "path": "Proof.lean",
+        "role": "proof"
+      }
+    ],
+    "spec_closure": "spec-surface.golden.json"
+  }
+}
