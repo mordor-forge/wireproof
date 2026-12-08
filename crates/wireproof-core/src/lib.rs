@@ -12,6 +12,7 @@
 
 pub mod canonical;
 pub mod compat;
+pub mod diagram;
 pub mod dimension;
 pub mod domain;
 pub mod error;
@@ -22,6 +23,7 @@ pub mod time;
 
 pub use canonical::{content_digest, sha256_hex, to_canonical_json};
 pub use compat::{CompatibilityReport, ConnectionCandidate, ProofReuseClosure, rank_connections};
+pub use diagram::render_svg;
 pub use dimension::{Dimension, DimensionError};
 pub use domain::{DomainBound, DomainCompat, DomainError};
 pub use error::CoreError;
