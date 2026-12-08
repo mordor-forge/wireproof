@@ -24,7 +24,7 @@ pub mod receipts;
 pub mod registry;
 pub mod time;
 
-pub use canonical::{content_digest, sha256_hex, to_canonical_json};
+pub use canonical::{content_digest, sha256_hex, sha256_hex_reader, to_canonical_json};
 pub use compat::{CompatibilityReport, ConnectionCandidate, ProofReuseClosure, rank_connections};
 pub use diagram::render_svg;
 pub use dimension::{Dimension, DimensionError};

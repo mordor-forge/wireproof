@@ -26,6 +26,19 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+/// Lowercase hex SHA-256 of everything `reader` yields, streamed in chunks so
+/// that large inputs are never held in memory.
+pub fn sha256_hex_reader<R: std::io::Read>(mut reader: R) -> std::io::Result<String> {
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut reader, &mut hasher)?;
+    let mut out = String::with_capacity(64);
+    for byte in hasher.finalize() {
+        // Writing into a String cannot fail.
+        let _ = write!(out, "{byte:02x}");
+    }
+    Ok(out)
+}
+
 /// Returns true when `s` is a 64-character lowercase hex SHA-256 digest.
 pub fn is_sha256_hex(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -83,6 +96,13 @@ fn write_canonical(value: &Value, out: &mut String) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn streamed_digest_matches_the_in_memory_digest() {
+        let data = vec![7u8; 100_000];
+        assert_eq!(sha256_hex_reader(&data[..]).unwrap(), sha256_hex(&data));
+        assert_eq!(sha256_hex_reader(&b""[..]).unwrap(), sha256_hex(b""));
+    }
 
     #[test]
     fn sha256_known_vector() {
