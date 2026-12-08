@@ -8,18 +8,55 @@ Most model-composition toolkits wrap fragile scripts around a single LLM SDK, ha
 
 - **Typed compositional graph engine (`wireproof-core`):** Represents laws/components as typed maps with explicit input/output ports, physical dimensions, and admissible domain predicates. Ranks candidate connections by interface & domain compatibility before invoking solvers.
 - **Statement-locked Lean 4 verification (`wireproof-lean`):** Emits structured Lean 4 modules with cryptographic statement fingerprints so automated proof-repair retries can refine tactic proofs without ever weakening or altering theorem statements.
-- **Structural mutation & diff engine (`wireproof-core`):** Applies deterministic graph edits (`AddMap`, `ReplaceMap`, `SpliceChain`, `CoupledFeedback`) and computes exact parent-invariant preservation diffs.
-- **Sandboxed numerical test runner (`wireproof-runner`):** Runs declared pass/fail numerical checks in isolated subprocesses with hard wall-clock/memory limits and immutable signed check receipts.
+- **Structural mutation & diff engine (`wireproof-core`):** Applies deterministic graph edits (`add_node`, `remove_node`, `replace_map`, `rewire`, `splice_node`, `update_domain`, `add_claim`, `expose_input`/`expose_output`; declared feedback wires) across one or more merged parents and computes exact parent → child diffs (preserved/added/replaced maps, assumptions, domains, wires, claims).
+- **Sandboxed numerical test runner (`wireproof-runner`):** Runs declared pass/fail numerical checks in a fresh temporary directory with a cleared environment, hard wall-clock timeout (process-group kill) and output caps, grades them with a frozen Rust grader, and emits content-addressed (SHA-256) check receipts.
 - **Provider-agnostic LLM adapter (`wireproof-llm`):** Clean OpenAI-compatible HTTP client (works with local inference endpoints, proxies, or offline deterministic mocks for CI).
 - **Deterministic supervisor & SVG renderer (`wireproof-cli`):** Checkpointed state-machine orchestration (retries & crash recovery only; zero runtime self-modification of verifiers or workflow code) plus zero-dependency SVG string-diagram export.
 
 ## Build & Test
 
 ```bash
-cargo test --workspace
+cargo test --workspace                                  # offline, no lean/lake needed
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
+WIREPROOF_LEAN_BIN=/path/to/lean cargo test --workspace -- --ignored   # live Lean 4 tests
 ```
+
+## Quick start
+
+```bash
+cargo run -q -p wireproof-cli -- doctor
+cargo run -q -p wireproof-cli -- run examples/thermal_beam/workflow.toml --mock-lean
+```
+
+`wireproof` has 11 subcommands:
+
+- `init`, `doctor`
+- `validate`, `rank-connections`
+- `mutate`, `emit-lean`, `verify`
+- `test-numeric`, `draw`, `bench-faults`
+- `run`
+
+Exit codes: `0` passed, `1` failing verdict, `2` usage or I/O error. The worked example in [examples/thermal_beam](examples/thermal_beam/README.md) runs through every crate:
+
+1. Two parent graphs are merged and mutated into a coupled child.
+2. Ten Lean 4 theorems are proven, statement-locked, with no `sorry`.
+3. A sandboxed finite-difference check cross-checks the result.
+4. The run is checkpointed and stored in a content-addressed registry.
+
+## Security boundaries
+
+- **Statement lock (`wireproof-lean`):**
+  - It hashes every normalized theorem header and every non-proof command.
+  - Proofs must be `:= by` tactic blocks that cannot escape to column 0.
+  - It bans `sorry`/`admit`/`axiom`/`unsafe`/`native_decide`, metaprogramming and `#` commands.
+  - It runs before any verifier. A `#print axioms` audit then allows only `propext`, `Classical.choice` and `Quot.sound`.
+- **Sandbox (`wireproof-runner`):** checks get `env_clear()` plus a fixed `PATH`, with `HOME`/`TMPDIR` inside the sandbox. Host secrets never reach them. This isolates the environment and working directory; it is not an OS-level jail.
+- **Supervisor (`wireproof-cli`):**
+  - It writes only to its run directory, atomically.
+  - It retries transient failures within a fixed budget.
+  - On resume it refuses changed inputs, tampered artifacts, forged verdicts and a swapped verifier.
+  - A failing verdict is final.
 
 ## Documentation
 
