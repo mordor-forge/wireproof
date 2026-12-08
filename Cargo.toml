@@ -4,6 +4,7 @@ members = [
     "crates/wireproof-core",
     "crates/wireproof-lean",
     "crates/wireproof-llm",
+    "crates/wireproof-runner",
 ]
 
 [workspace.package]
