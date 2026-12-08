@@ -4,9 +4,11 @@
 //! The crate has no dependencies, no `unsafe`, no allocation and no pointers.
 //! Every operation is built on three scalar kernels ([`exp_add`],
 //! [`exp_sub`], [`exp_mul`]). They compute in `i16`, so the result is exact
-//! and they cannot panic in any build profile. The checked operations then
-//! narrow each exponent back to `i8` and return `None` when one leaves that
-//! range. Exhaustive tests cover kernels and narrowing for every `i8` pair.
+//! and they cannot panic in any build profile; Anneal proves both for their
+//! compiled MIR (contracts in `src/kernel.rs`, proof in `anneal/`). The
+//! checked operations then narrow each exponent back to `i8` and return
+//! `None` when one leaves that range. Exhaustive tests cover kernels and
+//! narrowing for every `i8` pair.
 
 #![no_std]
 #![forbid(unsafe_code)]
