@@ -4,8 +4,10 @@
 //! relaxation, capped so undeclared cycles still render), one barycenter pass
 //! to order nodes inside each layer, inputs anchored on the left edge and
 //! outputs on the right, cubic Bézier wires labelled with symbol and unit.
-//! Output is byte-identical for identical inputs and uses no external fonts,
-//! scripts or stylesheets.
+//! Each wire label hugs its curve and is moved along it, or to its other
+//! side, until its estimated text box clears every node, boundary stub and
+//! earlier label. Output is byte-identical for identical inputs and uses no
+//! external fonts, scripts or stylesheets.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -23,6 +25,99 @@ const MARGIN_L: f64 = 190.0;
 const MARGIN_R: f64 = 190.0;
 const TOP: f64 = 100.0;
 const STUB: f64 = 60.0;
+/// Half the height of a stub arrowhead (`markerWidth` 7 at stroke 1.5).
+const STUB_HALF_H: f64 = 5.25;
+const STUB_FONT: f64 = 12.0;
+const LABEL_FONT: f64 = 11.0;
+/// Gap between a wire label and its own curve.
+const LABEL_GAP: f64 = 4.0;
+/// Clearance between a wire label and any obstacle.
+const LABEL_PAD: f64 = 2.0;
+/// Positions along a wire to try for its label, from the middle outwards.
+const LABEL_TS: [f64; 5] = [0.5, 0.4, 0.6, 0.3, 0.7];
+/// Text metrics as fractions of the font size, generous for a generic
+/// sans-serif, so boxes are estimated without font files.
+const GLYPH_W: f64 = 0.6;
+const ASCENT: f64 = 0.8;
+const DESCENT: f64 = 0.25;
+
+/// SVG `text-anchor`.
+#[derive(Debug, Clone, Copy)]
+enum Anchor {
+    Start,
+    Middle,
+    End,
+}
+
+impl Anchor {
+    fn attr(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Middle => "middle",
+            Self::End => "end",
+        }
+    }
+}
+
+/// An axis-aligned box that wire labels keep clear of.
+#[derive(Debug, Clone, Copy)]
+struct Bbox {
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+}
+
+impl Bbox {
+    /// Estimated box of `text` at `size` px with its baseline at `y`.
+    fn text(text: &str, size: f64, x: f64, y: f64, anchor: Anchor) -> Self {
+        let w = text.chars().count() as f64 * size * GLYPH_W;
+        let x0 = match anchor {
+            Anchor::Start => x,
+            Anchor::Middle => x - w / 2.0,
+            Anchor::End => x - w,
+        };
+        Self {
+            x0,
+            y0: y - size * ASCENT,
+            x1: x0 + w,
+            y1: y + size * DESCENT,
+        }
+    }
+
+    /// True when the boxes, `self` grown by `pad`, intersect.
+    fn hits(&self, other: &Self, pad: f64) -> bool {
+        self.x0 - pad < other.x1
+            && other.x0 < self.x1 + pad
+            && self.y0 - pad < other.y1
+            && other.y0 < self.y1 + pad
+    }
+}
+
+/// A boundary port: an arrow from `x1` to `x2` at height `y`, with the port
+/// symbol beside its outer end.
+struct Stub<'a> {
+    x1: f64,
+    x2: f64,
+    y: f64,
+    text_x: f64,
+    anchor: Anchor,
+    sym: &'a str,
+}
+
+impl Stub<'_> {
+    fn bboxes(&self) -> [Bbox; 2] {
+        [
+            Bbox {
+                x0: self.x1.min(self.x2),
+                y0: self.y - STUB_HALF_H,
+                x1: self.x1.max(self.x2),
+                y1: self.y + STUB_HALF_H,
+            },
+            Bbox::text(self.sym, STUB_FONT, self.text_x, self.y + 4.0, self.anchor),
+        ]
+    }
+}
 
 struct Placed<'a> {
     node: &'a NodeInstance,
@@ -237,11 +332,24 @@ pub fn render_svg(comp: &Composition, diff: Option<&MutationDiff>) -> String {
         esc(&sub)
     );
 
+    // Wire labels keep clear of nodes, stubs and each other.
+    let stubs = boundary_stubs(comp, &placed);
+    let mut obstacles: Vec<Bbox> = placed
+        .values()
+        .map(|p| Bbox {
+            x0: p.x,
+            y0: p.y,
+            x1: p.x + NODE_W,
+            y1: p.y + p.h,
+        })
+        .collect();
+    obstacles.extend(stubs.iter().flat_map(Stub::bboxes));
+
     // ---- wires (behind nodes) ---------------------------------------------
     let bottom = TOP + max_col_h;
     s.push_str("<g id=\"wires\" fill=\"none\">\n");
     for w in &comp.wires {
-        render_wire(&mut s, comp, w, &placed, diff, bottom);
+        render_wire(&mut s, comp, w, &placed, diff, bottom, &mut obstacles);
     }
     s.push_str("</g>\n");
 
@@ -255,6 +363,36 @@ pub fn render_svg(comp: &Composition, diff: Option<&MutationDiff>) -> String {
 
     // ---- boundary stubs -------------------------------------------------------
     s.push_str("<g id=\"boundary\" font-size=\"12\">\n");
+    for stub in &stubs {
+        let _ = writeln!(
+            s,
+            r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="#718096" stroke-width="1.5" marker-end="url(#wp-arrow)"/>"##,
+            n(stub.x1),
+            n(stub.y),
+            n(stub.x2),
+            n(stub.y)
+        );
+        let _ = writeln!(
+            s,
+            r##"<text x="{}" y="{}" text-anchor="{}" fill="#2d3748">{}</text>"##,
+            n(stub.text_x),
+            n(stub.y + 4.0),
+            stub.anchor.attr(),
+            esc(stub.sym)
+        );
+    }
+    s.push_str("</g>\n");
+
+    if diff.is_some() {
+        render_legend(&mut s, height - legend_h + 20.0);
+    }
+    s.push_str("</svg>\n");
+    s
+}
+
+/// The boundary inputs, then the boundary outputs, of placed nodes.
+fn boundary_stubs<'a>(comp: &'a Composition, placed: &BTreeMap<&str, Placed<'a>>) -> Vec<Stub<'a>> {
+    let mut stubs = Vec::new();
     for r in &comp.boundary_inputs {
         let Some(p) = placed.get(r.node.as_str()) else {
             continue;
@@ -266,21 +404,14 @@ pub fn render_svg(comp: &Composition, diff: Option<&MutationDiff>) -> String {
             .map
             .and_then(|m| m.input(&r.port))
             .map_or(r.port.as_str(), |q| q.symbol.as_str());
-        let _ = writeln!(
-            s,
-            r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="#718096" stroke-width="1.5" marker-end="url(#wp-arrow)"/>"##,
-            n(x - STUB),
-            n(y),
-            n(x - 5.0),
-            n(y)
-        );
-        let _ = writeln!(
-            s,
-            r##"<text x="{}" y="{}" text-anchor="end" fill="#2d3748">{}</text>"##,
-            n(x - STUB - 6.0),
-            n(y + 4.0),
-            esc(sym)
-        );
+        stubs.push(Stub {
+            x1: x - STUB,
+            x2: x - 5.0,
+            y,
+            text_x: x - STUB - 6.0,
+            anchor: Anchor::End,
+            sym,
+        });
     }
     for r in &comp.boundary_outputs {
         let Some(p) = placed.get(r.node.as_str()) else {
@@ -293,29 +424,57 @@ pub fn render_svg(comp: &Composition, diff: Option<&MutationDiff>) -> String {
             .map
             .and_then(|m| m.output(&r.port))
             .map_or(r.port.as_str(), |q| q.symbol.as_str());
-        let _ = writeln!(
-            s,
-            r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="#718096" stroke-width="1.5" marker-end="url(#wp-arrow)"/>"##,
-            n(x + 5.0),
-            n(y),
-            n(x + STUB),
-            n(y)
-        );
-        let _ = writeln!(
-            s,
-            r##"<text x="{}" y="{}" text-anchor="start" fill="#2d3748">{}</text>"##,
-            n(x + STUB + 6.0),
-            n(y + 4.0),
-            esc(sym)
-        );
+        stubs.push(Stub {
+            x1: x + 5.0,
+            x2: x + STUB,
+            y,
+            text_x: x + STUB + 6.0,
+            anchor: Anchor::Start,
+            sym,
+        });
     }
-    s.push_str("</g>\n");
+    stubs
+}
 
-    if diff.is_some() {
-        render_legend(&mut s, height - legend_h + 20.0);
+/// Point at `t` on the cubic Bézier with control points `c`.
+fn bezier(c: &[(f64, f64); 4], t: f64) -> (f64, f64) {
+    let u = 1.0 - t;
+    let k = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+    (
+        k.iter().zip(c).map(|(k, p)| k * p.0).sum(),
+        k.iter().zip(c).map(|(k, p)| k * p.1).sum(),
+    )
+}
+
+/// Baseline centre for the label of the wire `curve`.
+///
+/// For each `t` in [`LABEL_TS`], the label is centred on the curve's point
+/// at `t` and set [`LABEL_GAP`] above, then below, everything the curve
+/// covers across the label's width, so it never sits on its own wire. The
+/// first candidate whose box clears every obstacle wins; if none does, the
+/// label sits just above the curve's midpoint.
+fn place_label(curve: &[(f64, f64); 4], label: &str, obstacles: &[Bbox]) -> (f64, f64) {
+    let samples: Vec<(f64, f64)> = (0..=64)
+        .map(|i| bezier(curve, f64::from(i) / 64.0))
+        .collect();
+    let half_w = label.chars().count() as f64 * LABEL_FONT * GLYPH_W / 2.0;
+    for t in LABEL_TS {
+        let (cx, cy) = bezier(curve, t);
+        let (lo, hi) = samples
+            .iter()
+            .filter(|(x, _)| (cx - half_w..=cx + half_w).contains(x))
+            .fold((cy, cy), |(lo, hi), &(_, y)| (lo.min(y), hi.max(y)));
+        let above = lo - LABEL_GAP - LABEL_FONT * DESCENT;
+        let below = hi + LABEL_GAP + LABEL_FONT * ASCENT;
+        for baseline in [above, below] {
+            let b = Bbox::text(label, LABEL_FONT, cx, baseline, Anchor::Middle);
+            if !obstacles.iter().any(|o| b.hits(o, LABEL_PAD)) {
+                return (cx, baseline);
+            }
+        }
     }
-    s.push_str("</svg>\n");
-    s
+    let (cx, cy) = bezier(curve, 0.5);
+    (cx, cy - 6.0)
 }
 
 fn render_wire(
@@ -325,6 +484,7 @@ fn render_wire(
     placed: &BTreeMap<&str, Placed>,
     diff: Option<&MutationDiff>,
     bottom: f64,
+    obstacles: &mut Vec<Bbox>,
 ) {
     let (Some(a), Some(b)) = (
         placed.get(w.from_node.as_str()),
@@ -366,9 +526,6 @@ fn render_wire(
         n(y2),
         esc(&w.describe())
     );
-    // Bézier midpoint: (P0 + 3 P1 + 3 P2 + P3) / 8.
-    let mx = (x1 + 3.0 * c1.0 + 3.0 * c2.0 + x2) / 8.0;
-    let my = (y1 + 3.0 * c1.1 + 3.0 * c2.1 + y2) / 8.0;
     let src = comp.wire_source(w);
     let mut label = src.map_or(w.from_port.clone(), |p| p.symbol.clone());
     if let Some(unit) = src.map(|p| p.unit_label.as_str()).filter(|u| !u.is_empty()) {
@@ -380,11 +537,14 @@ fn render_wire(
     if let Some(fb) = &w.feedback {
         let _ = write!(label, " ⟲≤{}", fb.max_iterations);
     }
+    let curve = [(x1, y1), c1, c2, (x2 - 4.0, y2)];
+    let (lx, ly) = place_label(&curve, &label, obstacles);
+    obstacles.push(Bbox::text(&label, LABEL_FONT, lx, ly, Anchor::Middle));
     let _ = writeln!(
         s,
         r##"<text x="{}" y="{}" font-size="11" text-anchor="middle" fill="{color}" stroke="#ffffff" stroke-width="3" paint-order="stroke">{}</text>"##,
-        n(mx),
-        n(my - 6.0),
+        n(lx),
+        n(ly),
         esc(&label)
     );
 }
@@ -601,6 +761,58 @@ mod tests {
         assert!(svg.contains("id=\"legend\""));
         assert!(svg.contains("wp-arrow-added"));
         assert_eq!(svg, render_svg(&child, Some(&merged)));
+    }
+
+    /// The `D_eff` wire of the thermal-beam example: its midpoint label used
+    /// to cover the `L` boundary stub of the next node.
+    #[test]
+    fn wire_labels_avoid_stubs_and_their_own_wire() {
+        let curve = [
+            (820.0, 217.0),
+            (905.0, 217.0),
+            (905.0, 269.0),
+            (982.0, 269.0),
+        ];
+        let stub = |y, sym| Stub {
+            x1: 930.0,
+            x2: 985.0,
+            y,
+            text_x: 924.0,
+            anchor: Anchor::End,
+            sym,
+        };
+        let obstacles: Vec<Bbox> = [stub(217.0, "F"), stub(243.0, "L")]
+            .iter()
+            .flat_map(Stub::bboxes)
+            .collect();
+        let label = "D_eff [N*m^2]";
+        let (mx, my) = bezier(&curve, 0.5);
+        let old = Bbox::text(label, LABEL_FONT, mx, my - 6.0, Anchor::Middle);
+        assert!(obstacles.iter().any(|o| old.hits(o, 0.0)), "precondition");
+
+        let (x, y) = place_label(&curve, label, &obstacles);
+        let b = Bbox::text(label, LABEL_FONT, x, y, Anchor::Middle);
+        assert!(!obstacles.iter().any(|o| b.hits(o, LABEL_PAD)));
+        for i in 0..=64 {
+            let (px, py) = bezier(&curve, f64::from(i) / 64.0);
+            let on = Bbox {
+                x0: px,
+                y0: py,
+                x1: px,
+                y1: py,
+            };
+            assert!(!b.hits(&on, 0.0), "label covers its wire at ({px}, {py})");
+        }
+        assert_eq!((x, y), place_label(&curve, label, &obstacles));
+
+        // Nowhere to go: fall back to just above the midpoint.
+        let wall = Bbox {
+            x0: 0.0,
+            y0: 0.0,
+            x1: 2000.0,
+            y1: 2000.0,
+        };
+        assert_eq!(place_label(&curve, label, &[wall]), (mx, my - 6.0));
     }
 
     #[test]
