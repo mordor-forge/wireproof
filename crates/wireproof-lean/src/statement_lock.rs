@@ -36,8 +36,17 @@ pub const BANNED_TOKENS: &[&str] = &[
     "native_decide",
     "implemented_by",
     "extern",
-    // Kernel / compiler trust bypasses.
+    // Kernel / compiler trust bypasses, including every axiom of Lean 4.36's
+    // `Init` other than propext, Classical.choice and Quot.sound.
     "sorryAx",
+    "lcProof",
+    "lcCast",
+    "lcErased",
+    "lcUnreachable",
+    "lcAny",
+    "lcVoid",
+    "lcInv",
+    "isScalarObj",
     "ofReduceBool",
     "ofReduceNat",
     "trustCompiler",
@@ -65,63 +74,143 @@ pub const BANNED_TOKENS: &[&str] = &[
     "builtin_initialize",
 ];
 
-/// Tokens that start a top-level command.
+/// Identifier-like tokens that start a top-level command: every leading
+/// token of Lean 4.36's `command` parser category (with `import Lean`; `#…`
+/// commands are banned separately), plus common Mathlib declaration words.
+/// Lean starts a new command at any of these *regardless of indentation*,
+/// so each one must split commands here. `live_command_keywords_are_complete`
+/// re-derives the table from the installed toolchain.
 const COMMAND_KEYWORDS: &[&str] = &[
-    "theorem",
-    "lemma",
-    "def",
     "abbrev",
-    "instance",
-    "structure",
-    "class",
-    "inductive",
-    "coinductive",
-    "axiom",
-    "opaque",
-    "example",
-    "namespace",
-    "section",
-    "end",
-    "open",
-    "export",
-    "variable",
-    "universe",
-    "set_option",
+    "assert_not_exists",
+    "assert_not_imported",
     "attribute",
-    "notation",
-    "notation3",
+    "axiom",
+    "binder_predicate",
+    "builtin_cbv_simproc",
+    "builtin_cbv_simproc_decl",
+    "builtin_cbv_simproc_pattern",
+    "builtin_dsimproc",
+    "builtin_dsimproc_decl",
+    "builtin_grind_propagator",
+    "builtin_initialize",
+    "builtin_simproc",
+    "builtin_simproc_decl",
+    "builtin_simproc_pattern",
+    "cbv_simproc",
+    "cbv_simproc_decl",
+    "cbv_simproc_pattern",
+    "class",
+    "coinductive",
+    "declare_bitwise_int_theorems",
+    "declare_bitwise_uint_theorems",
+    "declare_command_config_elab",
+    "declare_command_config_elab_legacy",
+    "declare_config_elab",
+    "declare_config_elab_legacy",
+    "declare_core_config_elab",
+    "declare_decidable_int_quantifiers",
+    "declare_decidable_uint_quantifiers",
+    "declare_eval_bin",
+    "declare_eval_bin_bitwise",
+    "declare_eval_bin_bool_pred",
+    "declare_int_theorems",
+    "declare_simp_like_tactic",
+    "declare_sint_simprocs",
+    "declare_syntax_cat",
+    "declare_term_config_elab",
+    "declare_uint_simprocs",
+    "declare_uint_theorems",
+    "def",
+    "def_eval_config_item",
+    "deprecated_module",
+    "deprecated_syntax",
+    "deriving",
+    "docs_to_verso",
+    "dsimproc",
+    "dsimproc_decl",
+    "elab",
+    "elab_rules",
+    "elab_stx_quot",
+    "end",
+    "example",
+    "export",
+    "gen_injective_theorems",
+    "grind_annotated",
+    "grind_pattern",
+    "grind_propagator",
+    "import",
+    "include",
+    "inductive",
     "infix",
     "infixl",
     "infixr",
-    "prefix",
-    "postfix",
+    "init_grind_norm",
+    "init_quot",
+    "initialize",
+    "instance",
+    "local",
     "macro",
     "macro_rules",
-    "syntax",
-    "elab",
-    "elab_rules",
-    "declare_syntax_cat",
-    "import",
     "mutual",
-    "deriving",
-    "initialize",
-    "builtin_initialize",
+    "namespace",
+    "norm_cast_add_elim",
+    "notation",
     "omit",
-    "include",
-    "add_decl_doc",
-    "register_simp_attr",
+    "opaque",
+    "open",
+    "postfix",
+    "prefix",
+    "recall",
+    "recall?",
+    "recommended_spelling",
+    "register_builtin_option",
+    "register_error_explanation",
+    "register_grind_attr",
+    "register_label_attr",
+    "register_linter_set",
     "register_option",
+    "register_simp_attr",
+    "register_sym_dsimp",
+    "register_sym_simp",
+    "register_sym_simp_attr",
+    "register_tactic_tag",
+    "register_try?_tactic",
+    "reprove",
+    "reset_grind_attrs",
     "run_cmd",
     "run_elab",
     "run_meta",
+    "scoped",
+    "seal",
+    "section",
+    "set_library_suggestions",
+    "set_option",
+    "show_panel_widgets",
+    "simproc",
+    "simproc_decl",
+    "simproc_pattern",
+    "structure",
+    "syntax",
+    "tactic_extension",
+    "test_extern",
+    "theorem",
+    "unif_hint",
+    "universe",
+    "unlock_limits",
+    "unseal",
+    "variable",
+    "with_weak_namespace",
+    // Mathlib / Batteries declaration words.
+    "lemma",
     "irreducible_def",
     "alias",
-    "local",
-    "scoped",
+    "notation3",
 ];
 
 /// Declaration modifiers that may precede a command keyword.
 const MODIFIERS: &[&str] = &[
+    "meta",
     "private",
     "protected",
     "public",
@@ -193,6 +282,15 @@ pub enum Violation {
         /// Column.
         col: u32,
     },
+    /// A string literal contains `{`: Lean may read it as an interpolated
+    /// string (`s!"…"`, `dbg_trace "…"`, …) whose braces hold live code, so
+    /// its tokenization is ambiguous.
+    InterpolatedString {
+        /// Line.
+        line: u32,
+        /// Column.
+        col: u32,
+    },
     /// A locked theorem is missing (deleted or renamed).
     MissingTheorem {
         /// Fully-qualified name.
@@ -243,6 +341,10 @@ impl fmt::Display for Violation {
             Self::BannedToken { token, line, col } => {
                 write!(f, "banned token `{token}` at {line}:{col}")
             }
+            Self::InterpolatedString { line, col } => write!(
+                f,
+                "string literal with `{{` at {line}:{col} (possible interpolation hiding code)"
+            ),
             Self::MissingTheorem { name } => write!(f, "locked theorem `{name}` is missing"),
             Self::StatementChanged {
                 name,
@@ -547,6 +649,13 @@ fn banned_tokens(tokens: &[Token]) -> Vec<Violation> {
                         .map(|c| c.trim_start_matches('«').trim_end_matches('»'))
                         .any(|c| BANNED_TOKENS.contains(&c))
             }
+            TokenKind::Str if t.text.contains('{') => {
+                out.push(Violation::InterpolatedString {
+                    line: t.line,
+                    col: t.col,
+                });
+                false
+            }
             _ => false,
         };
         if hit {
@@ -597,8 +706,15 @@ fn structural_violations(a: &Analysis) -> Vec<Violation> {
                 name: th.name.clone(),
             }),
             Some((by, last)) => {
-                // A column-0 token can only be the first token of its line.
-                if let Some(t) = a.tokens[by + 1..=last.max(by)].iter().find(|t| t.col == 0) {
+                // Every proof line must start right of the command's own
+                // column (the theorem keyword, or its attribute/modifier).
+                let command_col = a.tokens[c.start].col;
+                let body = &a.tokens[by..=last.max(by)];
+                let escaped = body
+                    .windows(2)
+                    .map(|w| (&w[0], &w[1]))
+                    .find(|(prev, t)| t.line > prev.line && t.col <= command_col);
+                if let Some((_, t)) = escaped {
                     v.push(Violation::UnindentedProofLine {
                         name: th.name.clone(),
                         line: t.line,
@@ -923,6 +1039,109 @@ end Wireproof.Demo
         verify_statement_lock(&manifest(), &candidate).unwrap();
     }
 
+    /// Splices `body` in place of the last theorem's proof.
+    fn with_last_proof(body: &str) -> String {
+        BASE.replace("  grind\n\nend", &format!("{body}\n\nend"))
+    }
+
+    #[test]
+    fn interpolated_strings_cannot_hide_code() {
+        // Each payload is valid Lean 4 (checked against 4.36) whose live code
+        // a string-unaware lexer would swallow as string contents.
+        for body in [
+            "  let _ := s!\"{(sorry : String)}\"\n  grind",
+            "  let _ := s!\"{ '\"' }\"; sorry -- \"\n  grind",
+            "  exact dbg_trace \"{(sorry : Nat)}\"; trivial",
+            "  let _ := f!\"{1}\"\n  grind",
+            "  let _ := r\"{\"\n  grind",
+        ] {
+            let v = violations(&with_last_proof(body));
+            assert!(
+                v.iter()
+                    .any(|v| matches!(v, Violation::InterpolatedString { .. })),
+                "{body}: {v:?}"
+            );
+        }
+        // Strings without braces lex the same either way and stay allowed.
+        verify_statement_lock(
+            &manifest(),
+            &with_last_proof("  trace \"ok: sorry\"\n  grind"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn every_core_axiom_beyond_the_standard_three_is_banned() {
+        // All axioms declared in Lean 4.36's `Init` except propext,
+        // Classical.choice and Quot.sound.
+        for axiom in [
+            "sorryAx",
+            "lcProof",
+            "lcCast",
+            "lcErased",
+            "lcUnreachable",
+            "lcAny",
+            "lcVoid",
+            "isScalarObj",
+            "Quot.lcInv",
+        ] {
+            let v = violations(&with_last_proof(&format!("  exact {axiom}")));
+            assert!(
+                v.iter()
+                    .any(|v| matches!(v, Violation::BannedToken { token, .. } if token == axiom)),
+                "{axiom}: {v:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_lean_command_keyword_ends_the_proof_body() {
+        // Lean parses these as new top-level commands even when indented
+        // inside a tactic block (e.g. an injected `unif_hint` or `instance`
+        // changes how later statements elaborate).
+        for cmd in [
+            "unif_hint (n : Nat) where n =?= 2 ⊢ n =?= 2",
+            "simproc evil (_) := fun _ => pure .continue",
+            "grind_pattern foo => bar",
+            "seal dEff",
+            "unseal dEff",
+            "init_quot",
+            "recall dEff",
+            "meta def x : Nat := 1",
+            "with_weak_namespace Foo theorem x : True := trivial",
+            "binder_predicate x \" > \" y:term => `($x > $y)",
+            "reprove factor_pos by grind",
+            "public def leak : Nat := 1",
+        ] {
+            let v = violations(&with_last_proof(&format!("  grind\n  {cmd}")));
+            assert!(
+                v.iter()
+                    .any(|v| matches!(v, Violation::SkeletonChanged { .. })),
+                "{cmd}: {v:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn proof_lines_must_stay_right_of_their_theorem() {
+        // An indented theorem whose proof line falls back to the theorem's
+        // own column (or further left) is rejected, not just column 0.
+        let shifted = BASE.replace("theorem ratio_ge_one", "    theorem ratio_ge_one");
+        verify_statement_lock(
+            &manifest(),
+            &shifted.replace("  grind\n\nend", "      grind\n\nend"),
+        )
+        .unwrap();
+        for body in ["    grind", "  grind"] {
+            let v = violations(&shifted.replace("  grind\n\nend", &format!("{body}\n\nend")));
+            assert!(
+                v.iter()
+                    .any(|v| matches!(v, Violation::UnindentedProofLine { .. })),
+                "{body:?}: {v:?}"
+            );
+        }
+    }
+
     #[test]
     fn smuggled_commands_inside_proof_bodies_are_rejected() {
         // An instance that redefines ≤ would make later statements trivial.
@@ -996,5 +1215,82 @@ end Wireproof.Demo
     fn trusted_source_must_itself_be_clean() {
         let err = build_manifest(&BASE.replace("  grind\n\nend", "  sorry\n\nend"), "x", "y");
         assert!(err.is_err());
+    }
+
+    /// Re-derives the lock's tables from the installed toolchain so a Lean
+    /// upgrade cannot silently add an unrecognised command or axiom.
+    /// `WIREPROOF_LEAN_BIN` may point at a `lean` binary.
+    mod live {
+        use super::*;
+
+        fn lean_list(program: &str) -> Vec<String> {
+            let bin = std::env::var("WIREPROOF_LEAN_BIN").unwrap_or_else(|_| "lean".into());
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("Probe.lean");
+            std::fs::write(&file, program).unwrap();
+            let out = std::process::Command::new(bin).arg(&file).output().unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                out.status.success(),
+                "{text}{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let list = text.trim().trim_start_matches("#[").trim_end_matches(']');
+            list.split(", ")
+                .map(|t| t.trim_start_matches('«').trim_end_matches('»').to_string())
+                .collect()
+        }
+
+        #[test]
+        #[ignore = "requires a Lean 4 toolchain"]
+        fn live_command_keywords_are_complete() {
+            let tokens = lean_list(
+                "import Lean\nopen Lean Parser in\n#eval show CoreM Unit from do\n  \
+                 let some cat := (parserExtension.getState (← getEnv)).categories.find? `command\n    \
+                 | throwError \"no command category\"\n  \
+                 IO.println ((cat.tables.leadingTable.toList.map (·.1.toString)).toArray.qsort (· < ·))\n",
+            );
+            assert!(tokens.len() > 100, "{tokens:?}");
+            let missing: Vec<&String> = tokens
+                .iter()
+                .filter(|t| {
+                    !t.starts_with('#') && !matches!(t.as_str(), "$" | "?" | "/--" | "/-!" | "@[")
+                })
+                .filter(|t| {
+                    let word = t.trim_end_matches('%');
+                    !COMMAND_KEYWORDS.contains(&word) && !MODIFIERS.contains(&word)
+                })
+                .collect();
+            assert!(
+                missing.is_empty(),
+                "command keywords unknown to the lock: {missing:?}"
+            );
+        }
+
+        #[test]
+        #[ignore = "requires a Lean 4 toolchain"]
+        fn live_nonstandard_core_axioms_are_banned() {
+            let axioms = lean_list(
+                "import Lean\nopen Lean in\n#eval show CoreM Unit from do\n  \
+                 let env ← getEnv\n  let mut names : Array String := #[]\n  \
+                 for (n, ci) in env.constants.toList do\n    \
+                 if ci matches .axiomInfo .. then\n      \
+                 if let some idx := env.getModuleIdxFor? n then\n        \
+                 if (`Init).isPrefixOf env.header.moduleNames[idx.toNat]! then\n          \
+                 names := names.push n.toString\n  \
+                 IO.println (names.qsort (· < ·))\n",
+            );
+            assert!(axioms.iter().any(|a| a == "propext"), "{axioms:?}");
+            for axiom in axioms {
+                if crate::verifier::STANDARD_AXIOMS.contains(&axiom.as_str()) {
+                    continue;
+                }
+                let tokens = lexer::lex(&format!("exact {axiom}")).unwrap();
+                assert!(
+                    !banned_tokens(&tokens).is_empty(),
+                    "core axiom `{axiom}` is not banned"
+                );
+            }
+        }
     }
 }
