@@ -14,9 +14,14 @@ pub mod canonical;
 pub mod dimension;
 pub mod domain;
 pub mod error;
+pub mod graph;
 pub mod time;
 
 pub use canonical::{content_digest, sha256_hex, to_canonical_json};
 pub use dimension::{Dimension, DimensionError};
 pub use domain::{DomainBound, DomainCompat, DomainError};
 pub use error::CoreError;
+pub use graph::{
+    Assumption, Claim, Composition, FeedbackSpec, IssueCode, LawMap, NodeInstance, Port, PortRef,
+    Severity, SourceRef, ValidationIssue, ValidationReport, Wire, validate_composition,
+};
