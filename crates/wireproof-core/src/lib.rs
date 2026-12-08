@@ -15,6 +15,7 @@ pub mod compat;
 pub mod dimension;
 pub mod domain;
 pub mod error;
+pub mod fault_bench;
 pub mod graph;
 pub mod mutation;
 pub mod time;
@@ -24,6 +25,7 @@ pub use compat::{CompatibilityReport, ConnectionCandidate, ProofReuseClosure, ra
 pub use dimension::{Dimension, DimensionError};
 pub use domain::{DomainBound, DomainCompat, DomainError};
 pub use error::CoreError;
+pub use fault_bench::{FaultBenchReport, FaultKind, run_fault_benchmark};
 pub use graph::{
     Assumption, Claim, Composition, FeedbackSpec, IssueCode, LawMap, NodeInstance, Port, PortRef,
     Severity, SourceRef, ValidationIssue, ValidationReport, Wire, validate_composition,
