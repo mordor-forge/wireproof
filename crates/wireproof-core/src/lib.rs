@@ -16,6 +16,7 @@ pub mod dimension;
 pub mod domain;
 pub mod error;
 pub mod graph;
+pub mod mutation;
 pub mod time;
 
 pub use canonical::{content_digest, sha256_hex, to_canonical_json};
@@ -27,3 +28,4 @@ pub use graph::{
     Assumption, Claim, Composition, FeedbackSpec, IssueCode, LawMap, NodeInstance, Port, PortRef,
     Severity, SourceRef, ValidationIssue, ValidationReport, Wire, validate_composition,
 };
+pub use mutation::{MutationDiff, MutationOp, MutationPlan, apply_mutation, apply_plan};
