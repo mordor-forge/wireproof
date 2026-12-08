@@ -179,25 +179,30 @@ pub struct OpenAiCompatConfig {
     pub retry_backoff_ms: u64,
 }
 
-/// Redacts URL userinfo and query strings.
+/// Splits what follows `scheme://` into the authority and the rest. As in
+/// WHATWG URL parsing for http(s), the authority ends at the first `/`, `?`,
+/// `#` or `\`, so `https://host?key=…` has authority `host`.
+fn split_authority(rest: &str) -> (&str, &str) {
+    rest.split_at(rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len()))
+}
+
+/// Redacts URL userinfo, query strings and fragments.
 pub fn redact_url(url: &str) -> String {
     let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
-    let (authority, path) = match rest.find('/') {
-        Some(i) => rest.split_at(i),
-        None => (rest, ""),
-    };
+    let (authority, tail) = split_authority(rest);
     let authority = match authority.rsplit_once('@') {
         Some((_, host)) => format!("[REDACTED]@{host}"),
         None => authority.to_string(),
     };
-    let path = match path.split_once('?') {
-        Some((p, _)) => format!("{p}?[REDACTED]"),
-        None => path.to_string(),
+    // Keep the path; everything from the first `?` or `#` on may carry secrets.
+    let tail = match tail.find(['?', '#']) {
+        Some(i) => format!("{}[REDACTED]", &tail[..=i]),
+        None => tail.to_string(),
     };
     if scheme.is_empty() {
-        format!("{authority}{path}")
+        format!("{authority}{tail}")
     } else {
-        format!("{scheme}://{authority}{path}")
+        format!("{scheme}://{authority}{tail}")
     }
 }
 
@@ -239,15 +244,15 @@ impl OpenAiCompatConfig {
         if scheme != "http" && scheme != "https" {
             return Err(LlmError::Config(format!("unsupported scheme `{scheme}`")));
         }
-        let authority = rest.split('/').next().unwrap_or_default();
+        let (authority, _) = split_authority(rest);
         if authority.contains('@') {
             return Err(LlmError::Config(
                 "credentials in base_url are not allowed; use api_key_env".into(),
             ));
         }
-        if self.base_url.contains('?') {
+        if self.base_url.contains(['?', '#']) {
             return Err(LlmError::Config(
-                "base_url must not carry a query string".into(),
+                "base_url must not carry a query string or fragment".into(),
             ));
         }
         if self.model.trim().is_empty() {
@@ -266,7 +271,7 @@ impl OpenAiCompatConfig {
 
     fn is_loopback(&self) -> bool {
         let rest = self.base_url.split_once("://").map_or("", |(_, r)| r);
-        let host = rest.split('/').next().unwrap_or_default();
+        let (host, _) = split_authority(rest);
         let host = host
             .strip_prefix('[')
             .and_then(|h| h.split_once(']'))
@@ -274,7 +279,11 @@ impl OpenAiCompatConfig {
                 || host.rsplit_once(':').map_or(host, |(h, _)| h),
                 |(h, _)| h,
             );
-        host == "localhost" || host == "::1" || host.starts_with("127.")
+        host == "localhost"
+            || host == "::1"
+            || host
+                .parse::<std::net::Ipv4Addr>()
+                .is_ok_and(|ip| ip.is_loopback())
     }
 }
 
@@ -848,6 +857,39 @@ mod tests {
         assert!(OpenAiCompatConfig::local("http://127.0.0.1:8888/v1", "m").is_loopback());
         assert!(OpenAiCompatConfig::local("http://localhost/v1", "m").is_loopback());
         assert!(OpenAiCompatConfig::local("http://[::1]:80/v1", "m").is_loopback());
+    }
+
+    #[test]
+    fn url_secrets_are_redacted_without_a_path() {
+        for (url, want) in [
+            (
+                "https://api.example.com?api_key=sk-secret",
+                "https://api.example.com?[REDACTED]",
+            ),
+            (
+                "https://u:sk-secret@api.example.com?k=sk-secret",
+                "https://[REDACTED]@api.example.com?[REDACTED]",
+            ),
+            (
+                "https://api.example.com#access_token=sk-secret",
+                "https://api.example.com#[REDACTED]",
+            ),
+            (
+                "https://api.example.com/v1?k=sk-secret#sk-secret",
+                "https://api.example.com/v1?[REDACTED]",
+            ),
+            ("https://api.example.com/v1", "https://api.example.com/v1"),
+        ] {
+            assert_eq!(redact_url(url), want, "{url}");
+        }
+        let mut cfg = OpenAiCompatConfig::local("https://api.example.com#sk-secret", "m");
+        assert!(cfg.validate().is_err());
+        assert!(!format!("{cfg:?}").contains("sk-secret"));
+        cfg.base_url = "http://127.0.0.1#@evil.example/v1".into();
+        assert!(cfg.validate().is_err());
+        // A DNS name that merely starts with `127.` is not loopback.
+        assert!(!OpenAiCompatConfig::local("http://127.evil.example/v1", "m").is_loopback());
+        assert!(OpenAiCompatConfig::local("http://127.0.0.2:8080", "m").is_loopback());
     }
 
     #[test]
