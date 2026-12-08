@@ -1,0 +1,25 @@
+# wireproof run examples/thermal_beam/workflow.toml --mock-lean
+# (drop --mock-lean when `lean` 4.x is on PATH, or pass --lean <path>)
+
+name = "thermal_stiffened_beam"
+
+[composition]
+# Parent B is listed first: the merged graph keeps its node ids, the plan
+# splices the stiffening map into its D wire and feeds it from parent A.
+parents = [
+  "registry/compositions/beam_flexure.json",
+  "registry/compositions/thermal_expansion.json",
+]
+mutation = "registry/mutations/thermal_stiffened_beam.json"
+
+[lean]
+# Hand-written proofs; statements are locked to the emitted module.
+source = "coupled_beam.lean"
+command = ["lean"]
+timeout_secs = 300
+
+[numeric]
+spec = "check_spec.json"
+
+[supervisor]
+max_transient_retries = 2

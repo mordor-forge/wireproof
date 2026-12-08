@@ -1,0 +1,175 @@
+{
+  "child_id": "thermal_stiffened_beam",
+  "child_name": "Thermally stiffened cantilever (coupled child)",
+  "description": "Splice a thermal-strain-dependent stiffening map between the beam's rigidity and its deflection, fed by the thermal expansion parent.",
+  "ops": [
+    {
+      "op": "splice_node",
+      "existing_wire": {
+        "from_node": "rigidity",
+        "from_port": "D",
+        "to_node": "deflection",
+        "to_port": "D"
+      },
+      "node": {
+        "instance_id": "stiffening",
+        "map_id": "thermal_stiffening",
+        "label": "D_eff = D0 (1 + k eps_th)"
+      },
+      "map": {
+        "id": "thermal_stiffening",
+        "version": "1.0.0",
+        "name": "Thermal stiffening coupling",
+        "inputs": [
+          {
+            "name": "D0",
+            "symbol": "D0",
+            "dimension": {
+              "mass": 1,
+              "length": 3,
+              "time": -2
+            },
+            "domain": {
+              "kind": "positive"
+            },
+            "unit_label": "N*m^2",
+            "description": "Reference flexural rigidity"
+          },
+          {
+            "name": "k",
+            "symbol": "k",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": {
+                "min": 0,
+                "max": 50,
+                "min_inclusive": true,
+                "max_inclusive": true
+              }
+            },
+            "unit_label": "1",
+            "description": "Empirical stiffening sensitivity to thermal strain"
+          },
+          {
+            "name": "eps_th",
+            "symbol": "eps_th",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": {
+                "min": 0,
+                "max": 0.02,
+                "min_inclusive": true,
+                "max_inclusive": true
+              }
+            },
+            "unit_label": "1",
+            "description": "Thermal strain"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "D_eff",
+            "symbol": "D_eff",
+            "dimension": {
+              "mass": 1,
+              "length": 3,
+              "time": -2
+            },
+            "domain": {
+              "kind": "positive"
+            },
+            "unit_label": "N*m^2",
+            "description": "Effective flexural rigidity"
+          }
+        ],
+        "assumptions": [
+          {
+            "id": "k_range",
+            "expression": "0 <= k <= 50",
+            "description": "Calibrated coupling range"
+          },
+          {
+            "id": "eps_range",
+            "expression": "0 <= eps_th <= 0.02",
+            "description": "Thermal strain within the expansion map's range"
+          },
+          {
+            "id": "factor_positive",
+            "expression": "1 + k * eps_th > 0",
+            "description": "Implied by the two ranges above; proven in Lean"
+          }
+        ],
+        "equation": "D_eff = D0 * (1 + k * eps_th)",
+        "lean_expr": "D0 * (1 + k * eps_th)",
+        "provenance": {
+          "document": "wireproof thermal_beam worked example (cleanroom)",
+          "locator": "examples/thermal_beam/README.md"
+        }
+      },
+      "in_port": "D0",
+      "out_port": "D_eff"
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "thermal",
+        "from_port": "eps_th",
+        "to_node": "stiffening",
+        "to_port": "eps_th"
+      }
+    },
+    {
+      "op": "expose_input",
+      "node": "stiffening",
+      "port": "k"
+    },
+    {
+      "op": "add_claim",
+      "id": "stiffening_factor_pos",
+      "name": "Stiffening factor is positive",
+      "statement_lean": "∀ (k eps_th : Rat), 0 ≤ k → k ≤ 50 → 0 ≤ eps_th → eps_th ≤ 1 / 50 → 0 < 1 + k * eps_th",
+      "description": "The declared domain bounds of k and eps_th keep 1 + k eps_th > 0."
+    },
+    {
+      "op": "add_claim",
+      "id": "effective_rigidity_pos",
+      "name": "Effective rigidity is positive",
+      "statement_lean": "∀ (D0 k eps_th : Rat), 0 < D0 → 0 ≤ k → 0 ≤ eps_th → 0 < thermal_stiffening.D_eff D0 k eps_th",
+      "description": "The spliced map preserves the positivity the deflection map requires."
+    },
+    {
+      "op": "add_claim",
+      "id": "stiffness_ratio_closed_form",
+      "name": "Closed form of the stiffness ratio",
+      "statement_lean": "∀ (D0 k eps_th : Rat), 0 < D0 → thermal_stiffening.D_eff D0 k eps_th / D0 = 1 + k * eps_th",
+      "description": "D_eff / D0 = 1 + k eps_th for any positive reference rigidity."
+    },
+    {
+      "op": "add_claim",
+      "id": "stiffness_ratio_ge_one",
+      "name": "Stiffness ratio is at least one",
+      "statement_lean": "∀ (D0 k eps_th : Rat), 0 < D0 → 0 ≤ k → 0 ≤ eps_th → 1 ≤ thermal_stiffening.D_eff D0 k eps_th / D0",
+      "description": "Heating never softens the beam under this coupling: D_eff / D0 >= 1."
+    },
+    {
+      "op": "add_claim",
+      "id": "stiffness_ratio_monotone",
+      "name": "Stiffness ratio is monotone in thermal strain",
+      "statement_lean": "∀ (D0 k e1 e2 : Rat), 0 < D0 → 0 ≤ k → e1 ≤ e2 → thermal_stiffening.D_eff D0 k e1 / D0 ≤ thermal_stiffening.D_eff D0 k e2 / D0",
+      "description": "More thermal strain never lowers the stiffness ratio."
+    },
+    {
+      "op": "add_claim",
+      "id": "admissible_deflection_nonneg",
+      "name": "Coupled deflection is non-negative",
+      "statement_lean": "∀ (i : Inputs), i.admissible → 0 ≤ Inputs.deflection_delta i",
+      "description": "End-to-end: every admissible boundary input of the coupled graph yields a non-negative tip deflection, composed from the component proofs.",
+      "required_assumptions": [
+        "tip_deflection::load_nonneg",
+        "thermal_stiffening::k_range"
+      ]
+    }
+  ]
+}

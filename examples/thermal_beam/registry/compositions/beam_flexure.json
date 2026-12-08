@@ -1,0 +1,214 @@
+{
+  "id": "beam_flexure",
+  "name": "Cantilever beam flexure (parent B)",
+  "nodes": [
+    {
+      "instance_id": "rigidity",
+      "map_id": "beam_rigidity",
+      "label": "D = E I"
+    },
+    {
+      "instance_id": "deflection",
+      "map_id": "tip_deflection",
+      "label": "tip deflection"
+    }
+  ],
+  "maps": {
+    "beam_rigidity": {
+      "id": "beam_rigidity",
+      "version": "1.0.0",
+      "name": "Flexural rigidity",
+      "inputs": [
+        {
+          "name": "E",
+          "symbol": "E",
+          "dimension": {
+            "mass": 1,
+            "length": -1,
+            "time": -2
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "Pa",
+          "description": "Elastic modulus"
+        },
+        {
+          "name": "I",
+          "symbol": "I",
+          "dimension": {
+            "length": 4
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "m^4",
+          "description": "Second moment of area of the section"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "D",
+          "symbol": "D",
+          "dimension": {
+            "mass": 1,
+            "length": 3,
+            "time": -2
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "N*m^2",
+          "description": "Flexural rigidity"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "linear_elastic",
+          "expression": "E > 0",
+          "description": "Linear elastic, homogeneous material"
+        }
+      ],
+      "equation": "D = E * I",
+      "lean_expr": "E * I",
+      "provenance": {
+        "document": "wireproof thermal_beam worked example (cleanroom)",
+        "locator": "examples/thermal_beam/README.md"
+      }
+    },
+    "tip_deflection": {
+      "id": "tip_deflection",
+      "version": "1.0.0",
+      "name": "Cantilever tip deflection",
+      "inputs": [
+        {
+          "name": "F",
+          "symbol": "F",
+          "dimension": {
+            "mass": 1,
+            "length": 1,
+            "time": -2
+          },
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "N",
+          "description": "Transverse point load at the free end"
+        },
+        {
+          "name": "L",
+          "symbol": "L",
+          "dimension": {
+            "length": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.1,
+              "max": 10,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "m",
+          "description": "Cantilever length"
+        },
+        {
+          "name": "D",
+          "symbol": "D",
+          "dimension": {
+            "mass": 1,
+            "length": 3,
+            "time": -2
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "N*m^2",
+          "description": "Flexural rigidity"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "delta",
+          "symbol": "delta",
+          "dimension": {
+            "length": 1
+          },
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "m",
+          "description": "Tip deflection"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "euler_bernoulli",
+          "expression": "small deflection",
+          "description": "Euler-Bernoulli beam, clamped at x = 0, small rotations"
+        },
+        {
+          "id": "load_nonneg",
+          "expression": "F >= 0",
+          "description": "Load points in the positive deflection direction"
+        }
+      ],
+      "equation": "delta = F * L^3 / (3 * D)",
+      "lean_expr": "F * L ^ 3 / (3 * D)",
+      "provenance": {
+        "document": "wireproof thermal_beam worked example (cleanroom)",
+        "locator": "examples/thermal_beam/README.md"
+      }
+    }
+  },
+  "wires": [
+    {
+      "from_node": "rigidity",
+      "from_port": "D",
+      "to_node": "deflection",
+      "to_port": "D"
+    }
+  ],
+  "boundary_inputs": [
+    {
+      "node": "rigidity",
+      "port": "E"
+    },
+    {
+      "node": "rigidity",
+      "port": "I"
+    },
+    {
+      "node": "deflection",
+      "port": "F"
+    },
+    {
+      "node": "deflection",
+      "port": "L"
+    }
+  ],
+  "boundary_outputs": [
+    {
+      "node": "deflection",
+      "port": "delta"
+    }
+  ],
+  "claims": [
+    {
+      "id": "rigidity_pos",
+      "name": "Flexural rigidity is positive",
+      "statement_lean": "∀ (E I : Rat), 0 < E → 0 < I → 0 < beam_rigidity.D E I",
+      "description": "A positive modulus and section give a positive rigidity.",
+      "proof_lean": "intro E I hE hI\nexact Rat.mul_pos hE hI"
+    },
+    {
+      "id": "deflection_nonneg",
+      "name": "Tip deflection is non-negative",
+      "statement_lean": "∀ (F L D : Rat), 0 ≤ F → 0 < L → 0 < D → 0 ≤ tip_deflection.delta F L D",
+      "description": "A non-negative load on a positive-rigidity beam deflects it non-negatively.",
+      "proof_lean": "intro F L D hF hL hD\nhave h1 : 0 ≤ F * L ^ 3 := Rat.mul_nonneg hF (Rat.pow_nonneg (Rat.le_of_lt hL))\nhave h2 : 0 < (3 * D)⁻¹ := Rat.inv_pos.mpr (Rat.mul_pos (by decide) hD)\nunfold tip_deflection.delta\nrw [Rat.div_def]\nexact Rat.mul_nonneg h1 (Rat.le_of_lt h2)"
+    }
+  ],
+  "parent_ids": []
+}

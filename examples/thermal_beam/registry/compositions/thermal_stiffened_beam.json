@@ -1,0 +1,489 @@
+{
+  "id": "thermal_stiffened_beam",
+  "name": "Thermally stiffened cantilever (coupled child)",
+  "nodes": [
+    {
+      "instance_id": "rigidity",
+      "map_id": "beam_rigidity",
+      "label": "D = E I"
+    },
+    {
+      "instance_id": "deflection",
+      "map_id": "tip_deflection",
+      "label": "tip deflection"
+    },
+    {
+      "instance_id": "thermal",
+      "map_id": "thermal_expansion",
+      "label": "thermal strain"
+    },
+    {
+      "instance_id": "stiffening",
+      "map_id": "thermal_stiffening",
+      "label": "D_eff = D0 (1 + k eps_th)"
+    }
+  ],
+  "maps": {
+    "beam_rigidity": {
+      "id": "beam_rigidity",
+      "version": "1.0.0",
+      "name": "Flexural rigidity",
+      "inputs": [
+        {
+          "name": "E",
+          "symbol": "E",
+          "dimension": {
+            "mass": 1,
+            "length": -1,
+            "time": -2
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "Pa",
+          "description": "Elastic modulus"
+        },
+        {
+          "name": "I",
+          "symbol": "I",
+          "dimension": {
+            "length": 4
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "m^4",
+          "description": "Second moment of area of the section"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "D",
+          "symbol": "D",
+          "dimension": {
+            "mass": 1,
+            "length": 3,
+            "time": -2
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "N*m^2",
+          "description": "Flexural rigidity"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "linear_elastic",
+          "expression": "E > 0",
+          "description": "Linear elastic, homogeneous material"
+        }
+      ],
+      "equation": "D = E * I",
+      "lean_expr": "E * I",
+      "provenance": {
+        "document": "wireproof thermal_beam worked example (cleanroom)",
+        "locator": "examples/thermal_beam/README.md"
+      }
+    },
+    "thermal_expansion": {
+      "id": "thermal_expansion",
+      "version": "1.0.0",
+      "name": "Linear thermal strain",
+      "inputs": [
+        {
+          "name": "alpha",
+          "symbol": "alpha",
+          "dimension": {
+            "temperature": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 0.00005,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/K",
+          "description": "Linear thermal expansion coefficient"
+        },
+        {
+          "name": "dT",
+          "symbol": "dT",
+          "dimension": {
+            "temperature": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 400.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "K",
+          "description": "Steady-state uniform temperature rise"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "eps_th",
+          "symbol": "eps_th",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 0.02,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Free thermal strain"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "alpha_positive",
+          "expression": "alpha > 0",
+          "description": "Isotropic material that expands when heated"
+        },
+        {
+          "id": "dT_range",
+          "expression": "0 <= dT <= 400",
+          "description": "Uniform temperature rise within the calibrated range"
+        }
+      ],
+      "equation": "eps_th = alpha * dT",
+      "lean_expr": "alpha * dT",
+      "provenance": {
+        "document": "wireproof thermal_beam worked example (cleanroom)",
+        "locator": "examples/thermal_beam/README.md"
+      }
+    },
+    "thermal_stiffening": {
+      "id": "thermal_stiffening",
+      "version": "1.0.0",
+      "name": "Thermal stiffening coupling",
+      "inputs": [
+        {
+          "name": "D0",
+          "symbol": "D0",
+          "dimension": {
+            "mass": 1,
+            "length": 3,
+            "time": -2
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "N*m^2",
+          "description": "Reference flexural rigidity"
+        },
+        {
+          "name": "k",
+          "symbol": "k",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 50.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Empirical stiffening sensitivity to thermal strain"
+        },
+        {
+          "name": "eps_th",
+          "symbol": "eps_th",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 0.02,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Thermal strain"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "D_eff",
+          "symbol": "D_eff",
+          "dimension": {
+            "mass": 1,
+            "length": 3,
+            "time": -2
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "N*m^2",
+          "description": "Effective flexural rigidity"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "k_range",
+          "expression": "0 <= k <= 50",
+          "description": "Calibrated coupling range"
+        },
+        {
+          "id": "eps_range",
+          "expression": "0 <= eps_th <= 0.02",
+          "description": "Thermal strain within the expansion map's range"
+        },
+        {
+          "id": "factor_positive",
+          "expression": "1 + k * eps_th > 0",
+          "description": "Implied by the two ranges above; proven in Lean"
+        }
+      ],
+      "equation": "D_eff = D0 * (1 + k * eps_th)",
+      "lean_expr": "D0 * (1 + k * eps_th)",
+      "provenance": {
+        "document": "wireproof thermal_beam worked example (cleanroom)",
+        "locator": "examples/thermal_beam/README.md"
+      }
+    },
+    "tip_deflection": {
+      "id": "tip_deflection",
+      "version": "1.0.0",
+      "name": "Cantilever tip deflection",
+      "inputs": [
+        {
+          "name": "F",
+          "symbol": "F",
+          "dimension": {
+            "mass": 1,
+            "length": 1,
+            "time": -2
+          },
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "N",
+          "description": "Transverse point load at the free end"
+        },
+        {
+          "name": "L",
+          "symbol": "L",
+          "dimension": {
+            "length": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.1,
+              "max": 10.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "m",
+          "description": "Cantilever length"
+        },
+        {
+          "name": "D",
+          "symbol": "D",
+          "dimension": {
+            "mass": 1,
+            "length": 3,
+            "time": -2
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "N*m^2",
+          "description": "Flexural rigidity"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "delta",
+          "symbol": "delta",
+          "dimension": {
+            "length": 1
+          },
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "m",
+          "description": "Tip deflection"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "euler_bernoulli",
+          "expression": "small deflection",
+          "description": "Euler-Bernoulli beam, clamped at x = 0, small rotations"
+        },
+        {
+          "id": "load_nonneg",
+          "expression": "F >= 0",
+          "description": "Load points in the positive deflection direction"
+        }
+      ],
+      "equation": "delta = F * L^3 / (3 * D)",
+      "lean_expr": "F * L ^ 3 / (3 * D)",
+      "provenance": {
+        "document": "wireproof thermal_beam worked example (cleanroom)",
+        "locator": "examples/thermal_beam/README.md"
+      }
+    }
+  },
+  "wires": [
+    {
+      "from_node": "rigidity",
+      "from_port": "D",
+      "to_node": "stiffening",
+      "to_port": "D0"
+    },
+    {
+      "from_node": "stiffening",
+      "from_port": "D_eff",
+      "to_node": "deflection",
+      "to_port": "D"
+    },
+    {
+      "from_node": "thermal",
+      "from_port": "eps_th",
+      "to_node": "stiffening",
+      "to_port": "eps_th"
+    }
+  ],
+  "boundary_inputs": [
+    {
+      "node": "rigidity",
+      "port": "E"
+    },
+    {
+      "node": "rigidity",
+      "port": "I"
+    },
+    {
+      "node": "deflection",
+      "port": "F"
+    },
+    {
+      "node": "deflection",
+      "port": "L"
+    },
+    {
+      "node": "thermal",
+      "port": "alpha"
+    },
+    {
+      "node": "thermal",
+      "port": "dT"
+    },
+    {
+      "node": "stiffening",
+      "port": "k"
+    }
+  ],
+  "boundary_outputs": [
+    {
+      "node": "deflection",
+      "port": "delta"
+    },
+    {
+      "node": "thermal",
+      "port": "eps_th"
+    }
+  ],
+  "claims": [
+    {
+      "id": "rigidity_pos",
+      "name": "Flexural rigidity is positive",
+      "statement_lean": "∀ (E I : Rat), 0 < E → 0 < I → 0 < beam_rigidity.D E I",
+      "description": "A positive modulus and section give a positive rigidity.",
+      "required_assumptions": [],
+      "proof_lean": "intro E I hE hI\nexact Rat.mul_pos hE hI"
+    },
+    {
+      "id": "deflection_nonneg",
+      "name": "Tip deflection is non-negative",
+      "statement_lean": "∀ (F L D : Rat), 0 ≤ F → 0 < L → 0 < D → 0 ≤ tip_deflection.delta F L D",
+      "description": "A non-negative load on a positive-rigidity beam deflects it non-negatively.",
+      "required_assumptions": [],
+      "proof_lean": "intro F L D hF hL hD\nhave h1 : 0 ≤ F * L ^ 3 := Rat.mul_nonneg hF (Rat.pow_nonneg (Rat.le_of_lt hL))\nhave h2 : 0 < (3 * D)⁻¹ := Rat.inv_pos.mpr (Rat.mul_pos (by decide) hD)\nunfold tip_deflection.delta\nrw [Rat.div_def]\nexact Rat.mul_nonneg h1 (Rat.le_of_lt h2)"
+    },
+    {
+      "id": "thermal_strain_nonneg",
+      "name": "Thermal strain is non-negative",
+      "statement_lean": "∀ (alpha dT : Rat), 0 < alpha → 0 ≤ dT → 0 ≤ thermal_expansion.eps_th alpha dT",
+      "description": "Heating never produces negative free strain.",
+      "required_assumptions": [],
+      "proof_lean": "intro alpha dT ha hT\nexact Rat.mul_nonneg (Rat.le_of_lt ha) hT"
+    },
+    {
+      "id": "thermal_strain_le_max",
+      "name": "Thermal strain stays within 2%",
+      "statement_lean": "∀ (alpha dT : Rat), 0 < alpha → alpha ≤ 1 / 20000 → 0 ≤ dT → dT ≤ 400 → thermal_expansion.eps_th alpha dT ≤ 1 / 50",
+      "description": "The admissible inputs map into the declared output domain [0, 0.02].",
+      "required_assumptions": [],
+      "proof_lean": "intro alpha dT ha ha' hT hT'\nhave h : alpha * dT ≤ alpha * 400 := Rat.mul_le_mul_of_nonneg_left hT' (Rat.le_of_lt ha)\nunfold thermal_expansion.eps_th\ngrind"
+    },
+    {
+      "id": "stiffening_factor_pos",
+      "name": "Stiffening factor is positive",
+      "statement_lean": "∀ (k eps_th : Rat), 0 ≤ k → k ≤ 50 → 0 ≤ eps_th → eps_th ≤ 1 / 50 → 0 < 1 + k * eps_th",
+      "description": "The declared domain bounds of k and eps_th keep 1 + k eps_th > 0.",
+      "required_assumptions": []
+    },
+    {
+      "id": "effective_rigidity_pos",
+      "name": "Effective rigidity is positive",
+      "statement_lean": "∀ (D0 k eps_th : Rat), 0 < D0 → 0 ≤ k → 0 ≤ eps_th → 0 < thermal_stiffening.D_eff D0 k eps_th",
+      "description": "The spliced map preserves the positivity the deflection map requires.",
+      "required_assumptions": []
+    },
+    {
+      "id": "stiffness_ratio_closed_form",
+      "name": "Closed form of the stiffness ratio",
+      "statement_lean": "∀ (D0 k eps_th : Rat), 0 < D0 → thermal_stiffening.D_eff D0 k eps_th / D0 = 1 + k * eps_th",
+      "description": "D_eff / D0 = 1 + k eps_th for any positive reference rigidity.",
+      "required_assumptions": []
+    },
+    {
+      "id": "stiffness_ratio_ge_one",
+      "name": "Stiffness ratio is at least one",
+      "statement_lean": "∀ (D0 k eps_th : Rat), 0 < D0 → 0 ≤ k → 0 ≤ eps_th → 1 ≤ thermal_stiffening.D_eff D0 k eps_th / D0",
+      "description": "Heating never softens the beam under this coupling: D_eff / D0 >= 1.",
+      "required_assumptions": []
+    },
+    {
+      "id": "stiffness_ratio_monotone",
+      "name": "Stiffness ratio is monotone in thermal strain",
+      "statement_lean": "∀ (D0 k e1 e2 : Rat), 0 < D0 → 0 ≤ k → e1 ≤ e2 → thermal_stiffening.D_eff D0 k e1 / D0 ≤ thermal_stiffening.D_eff D0 k e2 / D0",
+      "description": "More thermal strain never lowers the stiffness ratio.",
+      "required_assumptions": []
+    },
+    {
+      "id": "admissible_deflection_nonneg",
+      "name": "Coupled deflection is non-negative",
+      "statement_lean": "∀ (i : Inputs), i.admissible → 0 ≤ Inputs.deflection_delta i",
+      "description": "End-to-end: every admissible boundary input of the coupled graph yields a non-negative tip deflection, composed from the component proofs.",
+      "required_assumptions": [
+        "tip_deflection::load_nonneg",
+        "thermal_stiffening::k_range"
+      ]
+    }
+  ],
+  "parent_ids": [
+    "beam_flexure",
+    "thermal_expansion"
+  ]
+}

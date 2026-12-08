@@ -10,3 +10,6 @@
 /results/
 *.sqlite-journal
 *.sqlite-wal
+
+# wireproof run directories
+.wireproof/

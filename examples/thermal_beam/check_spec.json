@@ -1,0 +1,39 @@
+{
+  "id": "thermal_beam_fd_stiffness",
+  "composition_digest": "12cb0bce0463863d088c8218477ab9670ef6ce4b27cb76b9dc2eb75e778a02f2",
+  "command": [
+    "python3",
+    "-I",
+    "check_beam.py"
+  ],
+  "timeout_secs": 60,
+  "max_output_bytes": 65536,
+  "expectations": [
+    {
+      "metric": "thermal_strain",
+      "expected": 0.0018,
+      "rel_tol": 1e-09,
+      "min_bound": 0.0,
+      "max_bound": 0.02
+    },
+    {
+      "metric": "stiffness_ratio_fd",
+      "expected": 1.045,
+      "rel_tol": 0.01,
+      "min_bound": 1.0
+    },
+    {
+      "metric": "stiffness_ratio_rel_error",
+      "min_bound": 0.0,
+      "max_bound": 0.01
+    },
+    {
+      "metric": "tip_deflection_rel_error",
+      "min_bound": 0.0,
+      "max_bound": 0.01
+    }
+  ],
+  "stage_files": [
+    "check_beam.py"
+  ]
+}

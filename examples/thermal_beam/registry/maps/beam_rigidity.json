@@ -1,0 +1,62 @@
+{
+  "id": "beam_rigidity",
+  "version": "1.0.0",
+  "name": "Flexural rigidity",
+  "inputs": [
+    {
+      "name": "E",
+      "symbol": "E",
+      "dimension": {
+        "mass": 1,
+        "length": -1,
+        "time": -2
+      },
+      "domain": {
+        "kind": "positive"
+      },
+      "unit_label": "Pa",
+      "description": "Elastic modulus"
+    },
+    {
+      "name": "I",
+      "symbol": "I",
+      "dimension": {
+        "length": 4
+      },
+      "domain": {
+        "kind": "positive"
+      },
+      "unit_label": "m^4",
+      "description": "Second moment of area of the section"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "D",
+      "symbol": "D",
+      "dimension": {
+        "mass": 1,
+        "length": 3,
+        "time": -2
+      },
+      "domain": {
+        "kind": "positive"
+      },
+      "unit_label": "N*m^2",
+      "description": "Flexural rigidity"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "linear_elastic",
+      "expression": "E > 0",
+      "description": "Linear elastic, homogeneous material"
+    }
+  ],
+  "equation": "D = E * I",
+  "lean_expr": "E * I",
+  "provenance": {
+    "document": "wireproof thermal_beam worked example (cleanroom)",
+    "locator": "examples/thermal_beam/README.md"
+  }
+}

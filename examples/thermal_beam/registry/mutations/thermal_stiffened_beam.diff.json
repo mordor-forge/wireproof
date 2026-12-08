@@ -1,0 +1,82 @@
+{
+  "parent_digests": [
+    "7725290d49ac43a78758abc0c05d9d4c1d2bc88c4063913abea31b26efc1b0fe",
+    "ed2efee9438dfcbe87550637e52d62beb05a9057f1e0a7ff608360c31430758c"
+  ],
+  "child_digest": "12cb0bce0463863d088c8218477ab9670ef6ce4b27cb76b9dc2eb75e778a02f2",
+  "preserved_maps": [
+    "beam_rigidity",
+    "thermal_expansion",
+    "tip_deflection"
+  ],
+  "added_maps": [
+    "thermal_stiffening"
+  ],
+  "removed_maps": [],
+  "replaced_maps": [],
+  "preserved_assumptions": [
+    "beam_rigidity::linear_elastic",
+    "thermal_expansion::alpha_positive",
+    "thermal_expansion::dT_range",
+    "tip_deflection::euler_bernoulli",
+    "tip_deflection::load_nonneg"
+  ],
+  "new_assumptions": [
+    "thermal_stiffening::eps_range",
+    "thermal_stiffening::factor_positive",
+    "thermal_stiffening::k_range"
+  ],
+  "removed_assumptions": [],
+  "domain_changes": [],
+  "wire_changes": [
+    {
+      "change": "removed",
+      "wire": {
+        "from_node": "rigidity",
+        "from_port": "D",
+        "to_node": "deflection",
+        "to_port": "D"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "rigidity",
+        "from_port": "D",
+        "to_node": "stiffening",
+        "to_port": "D0"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "stiffening",
+        "from_port": "D_eff",
+        "to_node": "deflection",
+        "to_port": "D"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "thermal",
+        "from_port": "eps_th",
+        "to_node": "stiffening",
+        "to_port": "eps_th"
+      }
+    }
+  ],
+  "added_nodes": [
+    "stiffening"
+  ],
+  "removed_nodes": [],
+  "added_claims": [
+    "admissible_deflection_nonneg",
+    "effective_rigidity_pos",
+    "stiffening_factor_pos",
+    "stiffness_ratio_closed_form",
+    "stiffness_ratio_ge_one",
+    "stiffness_ratio_monotone"
+  ],
+  "removed_claims": []
+}

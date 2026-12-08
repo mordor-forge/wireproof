@@ -1,0 +1,126 @@
+{
+  "id": "thermal_expansion",
+  "name": "Thermal expansion (parent A)",
+  "nodes": [
+    {
+      "instance_id": "thermal",
+      "map_id": "thermal_expansion",
+      "label": "thermal strain"
+    }
+  ],
+  "maps": {
+    "thermal_expansion": {
+      "id": "thermal_expansion",
+      "version": "1.0.0",
+      "name": "Linear thermal strain",
+      "inputs": [
+        {
+          "name": "alpha",
+          "symbol": "alpha",
+          "dimension": {
+            "temperature": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 5e-05,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/K",
+          "description": "Linear thermal expansion coefficient"
+        },
+        {
+          "name": "dT",
+          "symbol": "dT",
+          "dimension": {
+            "temperature": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 400,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "K",
+          "description": "Steady-state uniform temperature rise"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "eps_th",
+          "symbol": "eps_th",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 0.02,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Free thermal strain"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "alpha_positive",
+          "expression": "alpha > 0",
+          "description": "Isotropic material that expands when heated"
+        },
+        {
+          "id": "dT_range",
+          "expression": "0 <= dT <= 400",
+          "description": "Uniform temperature rise within the calibrated range"
+        }
+      ],
+      "equation": "eps_th = alpha * dT",
+      "lean_expr": "alpha * dT",
+      "provenance": {
+        "document": "wireproof thermal_beam worked example (cleanroom)",
+        "locator": "examples/thermal_beam/README.md"
+      }
+    }
+  },
+  "wires": [],
+  "boundary_inputs": [
+    {
+      "node": "thermal",
+      "port": "alpha"
+    },
+    {
+      "node": "thermal",
+      "port": "dT"
+    }
+  ],
+  "boundary_outputs": [
+    {
+      "node": "thermal",
+      "port": "eps_th"
+    }
+  ],
+  "claims": [
+    {
+      "id": "thermal_strain_nonneg",
+      "name": "Thermal strain is non-negative",
+      "statement_lean": "∀ (alpha dT : Rat), 0 < alpha → 0 ≤ dT → 0 ≤ thermal_expansion.eps_th alpha dT",
+      "description": "Heating never produces negative free strain.",
+      "proof_lean": "intro alpha dT ha hT\nexact Rat.mul_nonneg (Rat.le_of_lt ha) hT"
+    },
+    {
+      "id": "thermal_strain_le_max",
+      "name": "Thermal strain stays within 2%",
+      "statement_lean": "∀ (alpha dT : Rat), 0 < alpha → alpha ≤ 1 / 20000 → 0 ≤ dT → dT ≤ 400 → thermal_expansion.eps_th alpha dT ≤ 1 / 50",
+      "description": "The admissible inputs map into the declared output domain [0, 0.02].",
+      "proof_lean": "intro alpha dT ha ha' hT hT'\nhave h : alpha * dT ≤ alpha * 400 := Rat.mul_le_mul_of_nonneg_left hT' (Rat.le_of_lt ha)\nunfold thermal_expansion.eps_th\ngrind"
+    }
+  ],
+  "parent_ids": []
+}

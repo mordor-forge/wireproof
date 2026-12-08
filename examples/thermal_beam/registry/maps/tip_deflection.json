@@ -1,0 +1,85 @@
+{
+  "id": "tip_deflection",
+  "version": "1.0.0",
+  "name": "Cantilever tip deflection",
+  "inputs": [
+    {
+      "name": "F",
+      "symbol": "F",
+      "dimension": {
+        "mass": 1,
+        "length": 1,
+        "time": -2
+      },
+      "domain": {
+        "kind": "non_negative"
+      },
+      "unit_label": "N",
+      "description": "Transverse point load at the free end"
+    },
+    {
+      "name": "L",
+      "symbol": "L",
+      "dimension": {
+        "length": 1
+      },
+      "domain": {
+        "kind": "interval",
+        "value": {
+          "min": 0.1,
+          "max": 10,
+          "min_inclusive": true,
+          "max_inclusive": true
+        }
+      },
+      "unit_label": "m",
+      "description": "Cantilever length"
+    },
+    {
+      "name": "D",
+      "symbol": "D",
+      "dimension": {
+        "mass": 1,
+        "length": 3,
+        "time": -2
+      },
+      "domain": {
+        "kind": "positive"
+      },
+      "unit_label": "N*m^2",
+      "description": "Flexural rigidity"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "delta",
+      "symbol": "delta",
+      "dimension": {
+        "length": 1
+      },
+      "domain": {
+        "kind": "non_negative"
+      },
+      "unit_label": "m",
+      "description": "Tip deflection"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "euler_bernoulli",
+      "expression": "small deflection",
+      "description": "Euler-Bernoulli beam, clamped at x = 0, small rotations"
+    },
+    {
+      "id": "load_nonneg",
+      "expression": "F >= 0",
+      "description": "Load points in the positive deflection direction"
+    }
+  ],
+  "equation": "delta = F * L^3 / (3 * D)",
+  "lean_expr": "F * L ^ 3 / (3 * D)",
+  "provenance": {
+    "document": "wireproof thermal_beam worked example (cleanroom)",
+    "locator": "examples/thermal_beam/README.md"
+  }
+}
