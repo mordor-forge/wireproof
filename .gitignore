@@ -1,0 +1,12 @@
+/target/
+**/*.rs.bk
+*.pdb
+.env
+.env.*
+*.pem
+*.key
+.lake/
+/lean/.lake/
+/results/
+*.sqlite-journal
+*.sqlite-wal
