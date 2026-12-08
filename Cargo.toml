@@ -5,6 +5,7 @@ members = [
     "crates/wireproof-lean",
     "crates/wireproof-llm",
     "crates/wireproof-runner",
+    "crates/wireproof-cli",
 ]
 
 [workspace.package]
@@ -17,6 +18,8 @@ publish = false
 wireproof-core = { path = "crates/wireproof-core" }
 # TLS is opted into by the binary; libraries only need the trait.
 wireproof-llm = { path = "crates/wireproof-llm", default-features = false }
+wireproof-lean = { path = "crates/wireproof-lean" }
+wireproof-runner = { path = "crates/wireproof-runner" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -25,6 +28,8 @@ thiserror = "2"
 tempfile = "3"
 libc = "0.2"
 ureq = { version = "3", default-features = false }
+clap = { version = "4", features = ["derive"] }
+toml = "0.9"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

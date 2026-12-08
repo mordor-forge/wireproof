@@ -1,0 +1,267 @@
+//! `wireproof` binary entry point.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use wireproof_cli::commands;
+use wireproof_cli::pipeline::Stage;
+
+/// Deterministic compositional verification of typed law-map graphs.
+#[derive(Debug, Parser)]
+#[command(name = "wireproof", version, about)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Create a registry directory (index, objects, maps/, compositions/, mutations/).
+    Init {
+        /// Directory to initialize.
+        dir: PathBuf,
+    },
+    /// Report which external tools (lean, lake, python3) are available.
+    Doctor {
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+        /// Lean binary to probe instead of `lean` on PATH.
+        #[arg(long)]
+        lean: Option<String>,
+    },
+    /// Statically validate a composition (dimensions, domains, wiring).
+    Validate {
+        /// Composition JSON.
+        composition: PathBuf,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Rank feasible connections among the law maps of a registry directory.
+    RankConnections {
+        /// Registry directory (content-addressed and/or maps/, compositions/).
+        registry_dir: PathBuf,
+        /// Keep only the best N candidates.
+        #[arg(long)]
+        top: Option<usize>,
+        /// Treat these map ids as certified (in addition to registry certificates).
+        #[arg(long = "certified")]
+        certified: Vec<String>,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Apply a mutation plan (or single op) and write the child and its exact diff.
+    Mutate {
+        /// Parent composition JSON.
+        parent: PathBuf,
+        /// Mutation plan or single mutation op JSON.
+        #[arg(long)]
+        op: PathBuf,
+        /// Child composition output.
+        #[arg(long)]
+        out: PathBuf,
+        /// Diff output.
+        #[arg(long)]
+        diff_out: Option<PathBuf>,
+        /// Additional parents merged before a plan is applied.
+        #[arg(long = "with")]
+        with: Vec<PathBuf>,
+    },
+    /// Emit the Lean 4 module and its statement-lock manifest.
+    EmitLean {
+        /// Composition JSON.
+        composition: PathBuf,
+        /// Lean output file.
+        #[arg(long)]
+        out: PathBuf,
+        /// Statement-lock manifest output.
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+    },
+    /// Check proofs: statement lock first, then Lean (or the mock).
+    Verify {
+        /// Composition JSON (defines the locked statements).
+        composition: PathBuf,
+        /// Lean file with proofs (defaults to the emitted module).
+        #[arg(long)]
+        lean_file: Option<PathBuf>,
+        /// Use the offline mock verifier (the statement lock is still enforced).
+        #[arg(long)]
+        mock_pass: bool,
+        /// Lean binary (default `lean` on PATH).
+        #[arg(long)]
+        lean: Option<String>,
+        /// Run `lake env lean` inside this Lake project instead.
+        #[arg(long)]
+        lake_project: Option<PathBuf>,
+        /// Lean timeout in seconds.
+        #[arg(long, default_value_t = 300)]
+        timeout_secs: u64,
+        /// Write the proof certificate here.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a numeric check in the sandbox and grade it.
+    TestNumeric {
+        /// Check spec JSON.
+        spec: PathBuf,
+        /// Write the receipt here.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Require the spec to be bound to this composition.
+        #[arg(long)]
+        composition: Option<PathBuf>,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Render a deterministic SVG string diagram.
+    Draw {
+        /// Composition JSON.
+        composition: PathBuf,
+        /// Mutation diff to highlight.
+        #[arg(long)]
+        diff: Option<PathBuf>,
+        /// SVG output.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Measure validator fault detection on injected faults.
+    BenchFaults {
+        /// Composition JSON.
+        composition: PathBuf,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run (or resume) a checkpointed workflow.
+    Run {
+        /// workflow.toml.
+        workflow: PathBuf,
+        /// Continue the run recorded in the run directory.
+        #[arg(long)]
+        resume: bool,
+        /// Use the offline mock Lean verifier (statement lock still enforced).
+        #[arg(long)]
+        mock_lean: bool,
+        /// Run directory (default: <workflow dir>/.wireproof/<name>).
+        #[arg(long)]
+        run_dir: Option<PathBuf>,
+        /// Stop after this stage.
+        #[arg(long, value_enum)]
+        until: Option<Stage>,
+        /// Lean binary overriding the workflow's command program.
+        #[arg(long)]
+        lean: Option<String>,
+        /// Print the final run state as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let mut out = std::io::stdout().lock();
+    let mut err = std::io::stderr().lock();
+    let result = match cli.command {
+        Command::Init { dir } => commands::init(&dir, &mut out),
+        Command::Doctor { json, lean } => commands::doctor(json, lean.as_deref(), &mut out),
+        Command::Validate { composition, json } => commands::validate(&composition, json, &mut out),
+        Command::RankConnections {
+            registry_dir,
+            top,
+            certified,
+            json,
+        } => commands::rank_connections(&registry_dir, top, &certified, json, &mut out),
+        Command::Mutate {
+            parent,
+            op,
+            out: child,
+            diff_out,
+            with,
+        } => commands::mutate(&parent, &with, &op, &child, diff_out.as_deref(), &mut out),
+        Command::EmitLean {
+            composition,
+            out: lean_out,
+            manifest,
+        } => commands::emit_lean(&composition, &lean_out, manifest.as_deref(), &mut out),
+        Command::Verify {
+            composition,
+            lean_file,
+            mock_pass,
+            lean,
+            lake_project,
+            timeout_secs,
+            out: cert_out,
+            json,
+        } => commands::verify(
+            &commands::VerifyArgs {
+                composition,
+                lean_file,
+                mock_pass,
+                lean,
+                lake_project,
+                timeout_secs,
+                out: cert_out,
+                json,
+            },
+            &mut out,
+        ),
+        Command::TestNumeric {
+            spec,
+            out: receipt_out,
+            composition,
+            json,
+        } => commands::test_numeric(
+            &spec,
+            receipt_out.as_deref(),
+            composition.as_deref(),
+            json,
+            &mut out,
+        ),
+        Command::Draw {
+            composition,
+            diff,
+            out: svg,
+        } => commands::draw(&composition, diff.as_deref(), &svg, &mut out),
+        Command::BenchFaults { composition, json } => {
+            commands::bench_faults(&composition, json, &mut out)
+        }
+        Command::Run {
+            workflow,
+            resume,
+            mock_lean,
+            run_dir,
+            until,
+            lean,
+            json,
+        } => commands::run(
+            &commands::RunArgs {
+                workflow,
+                resume,
+                mock_lean,
+                run_dir,
+                until,
+                lean,
+                json,
+            },
+            &mut out,
+            &mut err,
+        ),
+    };
+    match result {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(e) => {
+            use std::io::Write as _;
+            let _ = writeln!(err, "error: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
