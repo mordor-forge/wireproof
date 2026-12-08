@@ -21,12 +21,13 @@ Core engineering invariants:
 
 ## 2. Workspace Layout
 
-Create a Cargo workspace at the repository root with five crates:
+Create a Cargo workspace at the repository root with six crates:
 
 ```text
 wireproof/
   Cargo.toml                    # workspace manifest, shared lints & deps
   crates/
+    wireproof-si/               # zero-dependency SI exponent algebra on exact scalar kernels (optional Anneal proof in anneal/)
     wireproof-core/             # data model, dimensions, domains, compat ranker, mutations, fault bench, SVG, registry
     wireproof-lean/             # Lean 4 codegen, statement-lock parser/hasher, verifier trait, subprocess driver, repair loop
     wireproof-llm/              # DocumentIngestor trait, OpenAI-compatible HTTP client, structured JSON extraction, mocks

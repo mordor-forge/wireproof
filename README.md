@@ -6,6 +6,7 @@ Deterministic Rust + Lean 4 framework for building, composing, mutating, formall
 
 Most model-composition toolkits wrap fragile scripts around a single LLM SDK, hardcoded document parsers, and unchecked generated code. `wireproof` separates deterministic engineering guarantees from pluggable model providers:
 
+- **Verified SI exponent kernel (`wireproof-si`):** Zero-dependency, `no_std` exponent algebra behind `Dimension`, whose scalar kernels carry Anneal contracts proven against their compiled MIR.
 - **Typed compositional graph engine (`wireproof-core`):** Represents laws/components as typed maps with explicit input/output ports, physical dimensions, and admissible domain predicates. Ranks candidate connections by interface & domain compatibility before invoking solvers.
 - **Statement-locked Lean 4 verification (`wireproof-lean`):** Emits structured Lean 4 modules with cryptographic statement fingerprints so automated proof-repair retries can refine tactic proofs without ever weakening or altering theorem statements.
 - **Structural mutation & diff engine (`wireproof-core`):** Applies deterministic graph edits (`add_node`, `remove_node`, `replace_map`, `rewire`, `splice_node`, `update_domain`, `add_claim`, `expose_input`/`expose_output`; declared feedback wires) across one or more merged parents and computes exact parent → child diffs (preserved/added/replaced maps, assumptions, domains, wires, claims).
@@ -20,6 +21,22 @@ cargo test --workspace                                  # offline, no lean/lake 
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 WIREPROOF_LEAN_BIN=/path/to/lean cargo test --workspace -- --ignored   # live Lean 4 tests
+```
+
+### Optional: Anneal proof of the SI kernels
+
+`wireproof-si` builds every exponent operation on three scalar kernels (`exp_add`, `exp_sub`, `exp_mul` in `crates/wireproof-si/src/kernel.rs`). Their `anneal::spec` contracts, which compile to nothing, state that every call returns the exact integer result with no panic, abort, wrap or divergence. [Anneal](https://github.com/google/anneal) checks the proof in `crates/wireproof-si/anneal/` against the kernels' compiled MIR. The offline test suite never needs Anneal, Lean, Charon or Aeneas.
+
+```bash
+cargo install --locked cargo-anneal@0.2.0-alpha.16
+cargo anneal setup                      # downloads its Lean toolchain to ~/.cache/anneal
+cargo anneal verify --request crates/wireproof-si/anneal/request.json --artifacts <dir outside the repo>
+```
+
+The command must use `--request`: Anneal has no `-p` flag, and it refuses `--manifest-path` for crates that use workspace lints or profiles. After changing a contract, regenerate `anneal/Spec.lean` and its two JSON goldens from the repository root. Use `anneal-spec-lower`, built from `tools/anneal-spec` at the Anneal tag `anneal-v0.2.0-alpha.16`:
+
+```bash
+anneal-spec-lower --out-dir crates/wireproof-si/anneal crates/wireproof-si/src/kernel.rs   # --check <dir> verifies freshness
 ```
 
 ## Quick start
