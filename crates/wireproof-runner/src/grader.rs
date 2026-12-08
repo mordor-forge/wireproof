@@ -23,6 +23,9 @@ pub enum ObservedValue {
 impl ObservedValue {
     fn raw(&self) -> String {
         match self {
+            Self::Finite(v) if *v != 0.0 && (v.abs() < 1e-4 || v.abs() >= 1e16) => {
+                format!("{v:e}")
+            }
             Self::Finite(v) => format!("{v}"),
             Self::NonFinite(s) | Self::Invalid(s) => s.clone(),
         }
