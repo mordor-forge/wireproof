@@ -484,3 +484,90 @@ fn live_lean_verifies_the_worked_example() {
         assert!(text.contains("COMPLETED"), "{text}");
     }
 }
+
+/// `register`, fully offline.
+mod library_commands {
+    use serde_json::json;
+
+    use super::*;
+
+    fn map_json(sb: &Sandbox, id: &str) -> Value {
+        serde_json::from_str(
+            &fs::read_to_string(sb.p(&format!("registry/maps/{id}.json"))).unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn code(args: &[&str]) -> (Option<i32>, String, String) {
+        let out = run(args);
+        (
+            out.status.code(),
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    }
+
+    #[test]
+    fn register_auto_detects_validates_and_verify_catches_tampering() {
+        let sb = Sandbox::new();
+        let reg = sb.out("reg");
+        let map = sb.p("registry/maps/beam_rigidity.json");
+        let report = json(&["register", &reg, &map, &sb.p(CHILD), "--json"]);
+        assert_eq!(report["ok"], true);
+        let entries = report["registered"].as_array().unwrap();
+        assert_eq!(entries[0]["kind"], "law_map");
+        assert_eq!(entries[1]["kind"], "composition");
+        assert!(entries.iter().all(|e| e["new"] == true));
+        let comp: Composition =
+            serde_json::from_str(&fs::read_to_string(sb.p(CHILD)).unwrap()).unwrap();
+        assert_eq!(entries[1]["digest"], json!(comp.content_digest()));
+        assert_eq!(entries[1]["id"], json!(comp.id));
+        // Idempotent.
+        let again = json(&["register", &reg, &map, "--json"]);
+        assert_eq!(again["registered"][0]["new"], false);
+        assert_eq!(again["registered"][0]["seq"], 0);
+
+        // One invalid file stores nothing.
+        let index = Path::new(&reg).join("index.jsonl");
+        let lines = || fs::read_to_string(&index).unwrap().lines().count();
+        let mut bad = map_json(&sb, "tip_deflection");
+        bad["outputs"] = json!([]);
+        let bad_path = sb.out("bad_map.json");
+        fs::write(&bad_path, bad.to_string()).unwrap();
+        let tip = sb.p("registry/maps/tip_deflection.json");
+        let (status, text, _) = code(&["register", &reg, &tip, &bad_path]);
+        assert_eq!(status, Some(1));
+        assert!(text.contains("MissingOutput") && text.contains("nothing was registered"));
+        assert_eq!(lines(), 2);
+        // Unknown shapes and mismatched kinds are usage errors.
+        let junk = sb.out("junk.json");
+        fs::write(&junk, "{}").unwrap();
+        assert_eq!(code(&["register", &reg, &junk]).0, Some(2));
+        assert_eq!(
+            code(&["register", &reg, &sb.p(CHILD), "--kind", "map"]).0,
+            Some(2)
+        );
+        assert_eq!(code(&["register", &reg]).0, Some(2));
+
+        let text = ok(&["register", &reg, "--verify"]);
+        assert!(
+            text.starts_with("INTACT") && text.contains("2 entries"),
+            "{text}"
+        );
+        // Tamper with the stored law map: verification fails, nothing more is stored.
+        let blob = Path::new(&reg)
+            .join("objects")
+            .join(format!("{}.json", entries[0]["digest"].as_str().unwrap()));
+        let tampered = fs::read_to_string(&blob)
+            .unwrap()
+            .replace("Flexural", "Fl3xural");
+        fs::write(&blob, tampered).unwrap();
+        let (status, text, _) = code(&["register", &reg, "--verify", "--json"]);
+        assert_eq!(status, Some(1));
+        let report: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(report["ok"], false);
+        assert_eq!(report["verify"]["problems"].as_array().unwrap().len(), 1);
+        assert_eq!(code(&["register", &reg, &tip, "--verify"]).0, Some(1));
+        assert_eq!(lines(), 2);
+    }
+}

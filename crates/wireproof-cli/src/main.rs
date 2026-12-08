@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use wireproof_cli::commands;
+use wireproof_cli::commands::{self, ArtifactKind};
 use wireproof_cli::pipeline::Stage;
 
 /// Deterministic compositional verification of typed law-map graphs.
@@ -30,6 +30,22 @@ enum Command {
         /// Lean binary to probe instead of `lean` on PATH.
         #[arg(long)]
         lean: Option<String>,
+    },
+    /// Validate law maps / compositions and store them in a registry, or verify it.
+    Register {
+        /// Registry directory (created when artifacts are given).
+        registry_dir: PathBuf,
+        /// Law map or composition JSON files.
+        artifacts: Vec<PathBuf>,
+        /// What the files hold.
+        #[arg(long, value_enum, default_value_t = ArtifactKind::Auto)]
+        kind: ArtifactKind,
+        /// Re-hash every stored object first; exit 1 on corruption or tampering.
+        #[arg(long)]
+        verify: bool,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
     },
     /// Statically validate a composition (dimensions, domains, wiring).
     Validate {
@@ -254,6 +270,13 @@ fn main() -> ExitCode {
             &mut out,
             &mut err,
         ),
+        Command::Register {
+            registry_dir,
+            artifacts,
+            kind,
+            verify,
+            json,
+        } => commands::register(&registry_dir, &artifacts, kind, verify, json, &mut out),
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,

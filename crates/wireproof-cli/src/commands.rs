@@ -28,6 +28,10 @@ use crate::pipeline::{RunOptions, RunStatus, Services, Stage, run_workflow};
 use crate::workflow::Workflow;
 use crate::{CliError, Outcome};
 
+mod register;
+
+pub use register::{ArtifactKind, register};
+
 fn w(out: &mut dyn Write, text: impl AsRef<str>) -> Result<(), CliError> {
     out.write_all(text.as_ref().as_bytes())
         .and_then(|()| out.write_all(b"\n"))
