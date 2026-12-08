@@ -28,8 +28,10 @@ use crate::pipeline::{RunOptions, RunStatus, Services, Stage, run_workflow};
 use crate::workflow::Workflow;
 use crate::{CliError, Outcome};
 
+mod extract;
 mod register;
 
+pub use extract::{ExtractArgs, LlmArgs, extract};
 pub use register::{ArtifactKind, register};
 
 fn w(out: &mut dyn Write, text: impl AsRef<str>) -> Result<(), CliError> {

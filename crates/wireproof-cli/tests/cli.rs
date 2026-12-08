@@ -485,9 +485,18 @@ fn live_lean_verifies_the_worked_example() {
     }
 }
 
-/// `register`, fully offline.
+/// `extract` and `register`, fully offline: the LLM is a loopback
+/// HTTP server on 127.0.0.1 answering scripted chat completions.
 mod library_commands {
+    use std::collections::BTreeMap;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
     use serde_json::json;
+    use wireproof_core::graph::LawMap;
 
     use super::*;
 
@@ -569,5 +578,325 @@ mod library_commands {
         assert_eq!(report["verify"]["problems"].as_array().unwrap().len(), 1);
         assert_eq!(code(&["register", &reg, &tip, "--verify"]).0, Some(1));
         assert_eq!(lines(), 2);
+    }
+
+    /// One request the mock endpoint received.
+    struct Request {
+        line: String,
+        authorization: Option<String>,
+        body: Value,
+    }
+
+    /// Answers `replies` (assistant message contents) in order, one per
+    /// connection, then reports what it was sent.
+    fn llm_server(replies: Vec<String>) -> (String, mpsc::Receiver<Vec<Request>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut seen = Vec::new();
+            let deadline = Instant::now() + Duration::from_secs(30);
+            for content in replies {
+                let mut stream = loop {
+                    match listener.accept() {
+                        Ok((s, _)) => break s,
+                        Err(_) if Instant::now() < deadline => {
+                            thread::sleep(Duration::from_millis(2));
+                        }
+                        Err(_) => {
+                            let _ = tx.send(seen);
+                            return;
+                        }
+                    }
+                };
+                stream.set_nonblocking(false).unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let (mut len, mut authorization) = (0, None);
+                loop {
+                    let mut h = String::new();
+                    reader.read_line(&mut h).unwrap();
+                    let Some((k, v)) = h.trim_end().split_once(':') else {
+                        break;
+                    };
+                    match k.to_ascii_lowercase().as_str() {
+                        "content-length" => len = v.trim().parse().unwrap(),
+                        "authorization" => authorization = Some(v.trim().to_string()),
+                        _ => {}
+                    }
+                }
+                let mut body = vec![0; len];
+                reader.read_exact(&mut body).unwrap();
+                let reply = json!({
+                    "id": "cmpl-1",
+                    "model": "mock-model",
+                    "choices": [{"index": 0, "finish_reason": "stop",
+                                 "message": {"role": "assistant", "content": content}}],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1}
+                })
+                .to_string();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                    reply.len()
+                )
+                .unwrap();
+                seen.push(Request {
+                    line: line.trim_end().to_string(),
+                    authorization,
+                    body: serde_json::from_slice(&body).unwrap(),
+                });
+            }
+            let _ = tx.send(seen);
+        });
+        (format!("http://{addr}/v1"), rx)
+    }
+
+    fn received(rx: &mpsc::Receiver<Vec<Request>>) -> Vec<Request> {
+        rx.recv_timeout(Duration::from_secs(30)).unwrap()
+    }
+
+    fn user_prompt(req: &Request) -> String {
+        req.body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["role"] == "user")
+            .map(|m| m["content"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    /// Two valid maps and five candidates that must not get through: three
+    /// caught by the extractor, two only by the CLI's extra checks.
+    fn mixed_reply(sb: &Sandbox) -> String {
+        let mut escape = map_json(sb, "tip_deflection");
+        escape["id"] = json!("../escape");
+        let mut no_outputs = map_json(sb, "thermal_expansion");
+        no_outputs["id"] = json!("no_outputs");
+        no_outputs["outputs"] = json!([]);
+        let mut dup_assumptions = map_json(sb, "thermal_stiffening");
+        dup_assumptions["id"] = json!("dup_assumptions");
+        let a = json!({"id": "a", "expression": "x > 0"});
+        dup_assumptions["assumptions"] = json!([a, a]);
+        let mut twin = map_json(sb, "beam_rigidity");
+        twin["name"] = json!("same id, other name");
+        json!({"maps": [
+            map_json(sb, "beam_rigidity"),
+            map_json(sb, "tip_deflection"),
+            escape,
+            no_outputs,
+            dup_assumptions,
+            {"id": "broken"},
+            twin,
+        ]})
+        .to_string()
+    }
+
+    #[test]
+    fn extract_validates_writes_registers_and_feeds_rank_connections() {
+        let sb = Sandbox::new();
+        let doc = sb.out("paper.txt");
+        fs::write(
+            &doc,
+            "Flexural rigidity D = E I; tip deflection w = F L^3 / (3 D).",
+        )
+        .unwrap();
+        let (base, rx) = llm_server(vec![mixed_reply(&sb)]);
+        let (maps_dir, reg) = (sb.out("extracted"), sb.out("reg"));
+        let report = json(&[
+            "extract",
+            &doc,
+            "--base-url",
+            &base,
+            "--model",
+            "mock-model",
+            "--max-retries",
+            "0",
+            "--out-dir",
+            &maps_dir,
+            "--registry",
+            &reg,
+            "--json",
+        ]);
+
+        let reqs = received(&rx);
+        assert_eq!(reqs.len(), 1);
+        assert_eq!(reqs[0].line, "POST /v1/chat/completions HTTP/1.1");
+        assert_eq!(reqs[0].authorization, None);
+        assert!(user_prompt(&reqs[0]).contains("tip deflection w = F L^3"));
+
+        let digest = report["response_sha256"].as_str().unwrap();
+        assert!(digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()));
+        let accepted = report["accepted"].as_array().unwrap();
+        let ids: Vec<&str> = accepted.iter().map(|a| a["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["beam_rigidity", "tip_deflection"]);
+        for a in accepted {
+            let file = Path::new(&maps_dir).join(format!("{}.json", a["id"].as_str().unwrap()));
+            assert_eq!(a["written"], json!(file));
+            let map: LawMap = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+            assert_eq!(a["digest"], json!(map.content_digest()));
+            assert_eq!(a["registered"]["digest"], a["digest"]);
+            assert_eq!(a["registered"]["kind"], "law_map");
+            assert!(
+                map.provenance.is_some(),
+                "provenance is filled in from the document"
+            );
+        }
+        let rejected: BTreeMap<&str, &str> = report["rejected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    r["candidate"].as_str().unwrap(),
+                    r["reason"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(rejected.len(), 5, "{rejected:?}");
+        assert!(rejected["../escape"].contains("[A-Za-z0-9_]"));
+        assert!(rejected["no_outputs"].contains("output"));
+        assert!(rejected["dup_assumptions"].contains("DuplicateAssumptionId"));
+        assert!(rejected["broken"].starts_with("schema"));
+        assert!(rejected["beam_rigidity"].contains("duplicate"));
+        // Nothing was written outside --out-dir, nothing extra inside it.
+        assert!(!sb.root.join("escape.json").exists());
+        assert_eq!(fs::read_dir(&maps_dir).unwrap().count(), 2);
+
+        // The registry is immediately usable downstream.
+        let ranked = json(&["rank-connections", &reg, "--json"]);
+        assert_eq!(ranked["map_count"], 2);
+        assert!(
+            ranked["ranked"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["src_map"] == "beam_rigidity" && c["dst_map"] == "tip_deflection"),
+            "{ranked}"
+        );
+        assert!(json(&["register", &reg, "--verify", "--json"])["ok"] == true);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn extract_runs_the_ingest_command_and_exits_1_without_valid_maps() {
+        let sb = Sandbox::new();
+        let doc = sb.out("paper.txt");
+        fs::write(&doc, "lowercase source text").unwrap();
+        let mut reply: Value = serde_json::from_str(&mixed_reply(&sb)).unwrap();
+        let maps = reply["maps"].as_array_mut().unwrap();
+        maps.drain(..2);
+        maps.pop(); // the duplicate of an accepted id
+        let (base, rx) = llm_server(vec![reply.to_string()]);
+        let (maps_dir, reg) = (sb.out("extracted"), sb.out("reg"));
+        let out = run(&[
+            "extract",
+            &doc,
+            "--base-url",
+            &base,
+            "--model",
+            "mock-model",
+            "--max-retries",
+            "0",
+            "--out-dir",
+            &maps_dir,
+            "--registry",
+            &reg,
+            "--json",
+            "--ingest-cmd",
+            "sh",
+            "-c",
+            "tr a-z A-Z < \"$1\"",
+            "sh",
+            "{input}",
+            ";",
+        ]);
+        assert_eq!(out.status.code(), Some(1));
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["extractor"], "command:sh");
+        assert_eq!(report["accepted"], json!([]));
+        assert_eq!(report["rejected"].as_array().unwrap().len(), 4);
+        assert!(user_prompt(&received(&rx)[0]).contains("LOWERCASE SOURCE TEXT"));
+        assert!(!Path::new(&maps_dir).exists() && !Path::new(&reg).exists());
+
+        // The document can never become the program.
+        let (status, _, err) = code(&[
+            "extract",
+            &doc,
+            "--base-url",
+            &base,
+            "--model",
+            "m",
+            "--ingest-cmd",
+            "{input}",
+        ]);
+        assert_eq!(status, Some(2));
+        assert!(err.contains("argv[0]"), "{err}");
+    }
+
+    #[test]
+    fn extract_takes_the_key_from_an_environment_variable_only() {
+        let sb = Sandbox::new();
+        let doc = sb.out("paper.txt");
+        fs::write(&doc, "text").unwrap();
+        let secret = "sk-wireproof-test-0123456789";
+        // A raw key flag does not exist.
+        let (status, _, err) = code(&[
+            "extract",
+            &doc,
+            "--base-url",
+            "http://127.0.0.1:9/v1",
+            "--model",
+            "m",
+            "--api-key",
+            secret,
+        ]);
+        assert_eq!(status, Some(2));
+        assert!(err.contains("--api-key"), "{err}");
+        // A named but unset variable fails before any request.
+        let (status, _, err) = code(&[
+            "extract",
+            &doc,
+            "--base-url",
+            "http://127.0.0.1:9/v1",
+            "--model",
+            "m",
+            "--api-key-env",
+            "WIREPROOF_TEST_UNSET_KEY",
+        ]);
+        assert_eq!(status, Some(2));
+        assert!(err.contains("WIREPROOF_TEST_UNSET_KEY"), "{err}");
+
+        let (base, rx) = llm_server(vec![r#"{"maps": []}"#.into()]);
+        let out = bin()
+            .args([
+                "extract",
+                &doc,
+                "--base-url",
+                &base,
+                "--model",
+                "m",
+                "--max-retries",
+                "0",
+            ])
+            .args(["--api-key-env", "WIREPROOF_TEST_KEY"])
+            .env("WIREPROOF_TEST_KEY", secret)
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "an empty `maps` array extracts nothing"
+        );
+        let reqs = received(&rx);
+        assert_eq!(
+            reqs[0].authorization.as_deref(),
+            Some(format!("Bearer {secret}").as_str())
+        );
+        for stream in [&out.stdout, &out.stderr] {
+            assert!(!String::from_utf8_lossy(stream).contains(secret));
+        }
     }
 }

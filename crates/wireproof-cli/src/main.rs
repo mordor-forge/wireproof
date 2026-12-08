@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use wireproof_cli::commands::{self, ArtifactKind};
+use wireproof_cli::commands::{self, ArtifactKind, LlmArgs};
 use wireproof_cli::pipeline::Stage;
 
 /// Deterministic compositional verification of typed law-map graphs.
@@ -30,6 +30,48 @@ enum Command {
         /// Lean binary to probe instead of `lean` on PATH.
         #[arg(long)]
         lean: Option<String>,
+    },
+    /// Extract law maps from a document through an LLM, then validate them.
+    Extract {
+        /// Document (UTF-8 text, or any format `--ingest-cmd` can read).
+        document: PathBuf,
+        /// Extraction command; an argument (never the program) holds `{input}`.
+        /// Takes every following argument up to a literal `;` or the end.
+        #[arg(
+            long,
+            num_args = 1..,
+            allow_hyphen_values = true,
+            value_terminator = ";",
+            value_name = "ARG"
+        )]
+        ingest_cmd: Vec<String>,
+        /// OpenAI-compatible endpoint, e.g. http://127.0.0.1:8080/v1.
+        #[arg(long)]
+        base_url: String,
+        /// Model name.
+        #[arg(long)]
+        model: String,
+        /// Environment variable holding the API key (there is no flag for the key).
+        #[arg(long)]
+        api_key_env: Option<String>,
+        /// Per-request timeout in seconds.
+        #[arg(long, default_value_t = 60)]
+        timeout_secs: u64,
+        /// Retries after a transient endpoint failure.
+        #[arg(long, default_value_t = 2)]
+        max_retries: u32,
+        /// Characters of document text sent to the model.
+        #[arg(long, default_value_t = 100_000)]
+        max_chars: usize,
+        /// Write each accepted map to <DIR>/<id>.json.
+        #[arg(long)]
+        out_dir: Option<PathBuf>,
+        /// Store each accepted map in this content-addressed registry.
+        #[arg(long)]
+        registry: Option<PathBuf>,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
     },
     /// Validate law maps / compositions and store them in a registry, or verify it.
     Register {
@@ -269,6 +311,36 @@ fn main() -> ExitCode {
             },
             &mut out,
             &mut err,
+        ),
+        Command::Extract {
+            document,
+            ingest_cmd,
+            base_url,
+            model,
+            api_key_env,
+            timeout_secs,
+            max_retries,
+            max_chars,
+            out_dir,
+            registry,
+            json,
+        } => commands::extract(
+            &commands::ExtractArgs {
+                document,
+                ingest_cmd,
+                llm: LlmArgs {
+                    base_url,
+                    model,
+                    api_key_env,
+                    timeout_secs,
+                    max_retries,
+                },
+                max_chars,
+                out_dir,
+                registry,
+                json,
+            },
+            &mut out,
         ),
         Command::Register {
             registry_dir,
