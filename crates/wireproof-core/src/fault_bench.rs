@@ -294,21 +294,26 @@ fn inject(comp: &Composition, kind: FaultKind) -> Option<(Composition, String)> 
             Some((c, format!("duplicated node instance `{id}`")))
         }
         FaultKind::UndeclaredCycle => {
-            // For the first wire a -> b, add b.<first output> -> a.<first input>.
-            comp.wires.iter().find_map(|w| {
-                let a = comp.map_of(&w.from_node)?;
-                let b = comp.map_of(&w.to_node)?;
-                let back = Wire::new(
-                    w.to_node.clone(),
-                    b.outputs.first()?.name.clone(),
-                    w.from_node.clone(),
-                    a.inputs.first()?.name.clone(),
-                );
-                let desc = format!("added undeclared back-edge {}", back.describe());
-                let mut c = comp.clone();
-                c.wires.push(back);
-                Some((c, desc))
-            })
+            // For the first forward wire a -> b, add b.<first output> ->
+            // a.<first input>. Reversing a declared feedback wire would only
+            // parallel a forward wire and close no undeclared cycle.
+            comp.wires
+                .iter()
+                .filter(|w| w.feedback.is_none())
+                .find_map(|w| {
+                    let a = comp.map_of(&w.from_node)?;
+                    let b = comp.map_of(&w.to_node)?;
+                    let back = Wire::new(
+                        w.to_node.clone(),
+                        b.outputs.first()?.name.clone(),
+                        w.from_node.clone(),
+                        a.inputs.first()?.name.clone(),
+                    );
+                    let desc = format!("added undeclared back-edge {}", back.describe());
+                    let mut c = comp.clone();
+                    c.wires.push(back);
+                    Some((c, desc))
+                })
         }
         FaultKind::NanDomainBound | FaultKind::InvertedDomainInterval => {
             let (map_id, port_name) = comp.maps.values().find_map(|m| {
@@ -357,6 +362,30 @@ mod tests {
         assert_eq!(r.detection_rate, 1.0);
         assert_eq!(r.false_positive_rate, 0.0);
         assert!(r.meets_target);
+    }
+
+    #[test]
+    fn undeclared_cycle_is_closed_over_a_forward_wire() {
+        use crate::dimension::Dimension;
+        use crate::domain::DomainBound;
+        use crate::graph::FeedbackSpec;
+        // A valid declared feedback loop, listed before the forward wire.
+        let mut c = beam();
+        c.boundary_inputs.retain(|r| r.port != "I");
+        let rig = c.maps.get_mut("beam_rigidity").unwrap();
+        rig.inputs[1].dimension = Dimension::length();
+        rig.inputs[1].domain = DomainBound::NonNegative;
+        let mut back = Wire::new("deflection", "delta", "rigidity", "I");
+        back.feedback = Some(FeedbackSpec { max_iterations: 20 });
+        c.wires.insert(0, back);
+        let r = run_fault_benchmark(&c);
+        assert!(r.baseline_valid);
+        let cycle = r
+            .faults
+            .iter()
+            .find(|f| f.kind == FaultKind::UndeclaredCycle)
+            .unwrap();
+        assert!(cycle.applicable && cycle.detected, "{cycle:#?}");
     }
 
     #[test]
