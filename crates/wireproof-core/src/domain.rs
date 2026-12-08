@@ -407,10 +407,24 @@ impl DomainBound {
         match self.shape() {
             Shape::Interval(iv) => {
                 let r = iv.scaled(s);
-                let bound = |e: Endpoint| e.value.is_finite().then_some(e.value);
+                // `-∞` below / `+∞` above means unbounded. A lower endpoint at
+                // `+∞` (upper at `-∞`) can only come from a finite endpoint
+                // overflowing: the image lies beyond f64::MAX, so keep it as an
+                // open bound there rather than dropping it, which would widen
+                // the domain to the whole real line.
+                let min = match r.lo.value {
+                    v if v == f64::NEG_INFINITY => None,
+                    v if v == f64::INFINITY => Some(f64::MAX),
+                    v => Some(v),
+                };
+                let max = match r.hi.value {
+                    v if v == f64::INFINITY => None,
+                    v if v == f64::NEG_INFINITY => Some(-f64::MAX),
+                    v => Some(v),
+                };
                 DomainBound::Interval {
-                    min: bound(r.lo),
-                    max: bound(r.hi),
+                    min,
+                    max,
                     min_inclusive: r.lo.inclusive,
                     max_inclusive: r.hi.inclusive,
                 }
@@ -865,6 +879,23 @@ mod tests {
         assert_eq!(p, iv(Some(0.0), None, false, false));
         assert!(p.contains(1e-9));
         assert!(!p.contains(0.0));
+    }
+
+    #[test]
+    fn overflowing_scale_never_widens_a_domain() {
+        // Every image point lies beyond f64::MAX: still bounded on the near
+        // side, so it stays disjoint from a finite target domain.
+        let up = DomainBound::closed(1e300, 1e301).scaled(1e10);
+        assert_eq!(up, iv(Some(f64::MAX), None, false, false));
+        let down = DomainBound::closed(1e300, 1e301).scaled(-1e10);
+        assert_eq!(down, iv(None, Some(-f64::MAX), false, false));
+        let unit = DomainBound::closed(0.0, 1.0);
+        for d in [&up, &down] {
+            assert_eq!(classify(d, &unit).unwrap(), DomainCompat::Disjoint, "{d:?}");
+        }
+        // Only the far endpoint overflows: the image is unbounded on that side.
+        let half = DomainBound::closed(1.0, 1e301).scaled(1e10);
+        assert_eq!(half, iv(Some(1e10), None, true, false));
     }
 
     #[test]
