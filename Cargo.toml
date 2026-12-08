@@ -16,6 +16,7 @@ rust-version = "1.85"
 publish = false
 
 [workspace.dependencies]
+wireproof-si = { path = "crates/wireproof-si" }
 wireproof-core = { path = "crates/wireproof-core" }
 # TLS is opted into by the binary; libraries only need the trait.
 wireproof-llm = { path = "crates/wireproof-llm", default-features = false }

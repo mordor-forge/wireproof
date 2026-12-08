@@ -840,6 +840,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror",
+ "wireproof-si",
 ]
 
 [[package]]

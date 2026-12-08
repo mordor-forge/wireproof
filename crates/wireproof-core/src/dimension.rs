@@ -1,8 +1,13 @@
 //! Physical dimensions as exact integer exponents over the seven SI base units.
+//!
+//! The exponent algebra itself lives in [`wireproof_si`] (pure and
+//! dependency-free); [`Dimension`] adds the optional custom tag and the
+//! serialized shape.
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+pub use wireproof_si::SiExponents;
 
 /// Errors raised by dimensional algebra.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -68,7 +73,20 @@ pub struct Dimension {
 impl Dimension {
     /// Builds a dimension from SI exponents `[M, L, T, I, Θ, N, J]`.
     pub const fn si(exponents: [i8; 7]) -> Self {
-        let [mass, length, time, current, temperature, amount, luminosity] = exponents;
+        Self::from_si(SiExponents::new(exponents))
+    }
+
+    /// The SI dimension (no custom tag) with exponents `si`.
+    pub const fn from_si(si: SiExponents) -> Self {
+        let SiExponents {
+            mass,
+            length,
+            time,
+            current,
+            temperature,
+            amount,
+            luminosity,
+        } = si;
         Self {
             mass,
             length,
@@ -81,16 +99,21 @@ impl Dimension {
         }
     }
 
+    /// The seven SI exponents (the custom tag is not part of them).
+    pub const fn si_exponents(&self) -> SiExponents {
+        SiExponents {
+            mass: self.mass,
+            length: self.length,
+            time: self.time,
+            current: self.current,
+            temperature: self.temperature,
+            amount: self.amount,
+            luminosity: self.luminosity,
+        }
+    }
+
     fn exponents(&self) -> [i8; 7] {
-        [
-            self.mass,
-            self.length,
-            self.time,
-            self.current,
-            self.temperature,
-            self.amount,
-            self.luminosity,
-        ]
+        self.si_exponents().to_array()
     }
 
     /// Pure number (strain, ratios, ...).
@@ -199,19 +222,19 @@ impl Dimension {
 
     /// True when every SI exponent is zero and no custom tag is present.
     pub fn is_dimensionless(&self) -> bool {
-        self.custom.is_none() && self.exponents() == [0; 7]
+        self.custom.is_none() && self.si_exponents().is_dimensionless()
     }
 
     /// Dimensional compatibility: exact equality of exponents and custom tag.
     pub fn is_compatible(&self, other: &Dimension) -> bool {
-        self == other
+        self.si_exponents().is_compatible(other.si_exponents()) && self.custom == other.custom
     }
 
     fn combine(
         &self,
         rhs: &Dimension,
         op: &'static str,
-        f: impl Fn(i8, i8) -> Option<i8>,
+        f: fn(SiExponents, SiExponents) -> Option<SiExponents>,
     ) -> Result<Dimension, DimensionError> {
         let custom = match (&self.custom, &rhs.custom) {
             (None, None) => None,
@@ -234,12 +257,9 @@ impl Dimension {
                 });
             }
         };
-        let (l, r) = (self.exponents(), rhs.exponents());
-        let mut out = [0i8; 7];
-        for i in 0..7 {
-            out[i] = f(l[i], r[i]).ok_or(DimensionError::ExponentOverflow { op })?;
-        }
-        let mut dim = Dimension::si(out);
+        let si = f(self.si_exponents(), rhs.si_exponents())
+            .ok_or(DimensionError::ExponentOverflow { op })?;
+        let mut dim = Dimension::from_si(si);
         if op == "div" && self.custom.is_none() && custom.is_some() {
             // dimensionless / custom = custom⁻¹: not representable as a tag.
             return Err(DimensionError::CustomAlgebra {
@@ -254,12 +274,12 @@ impl Dimension {
 
     /// Checked product `self · rhs`.
     pub fn mul(&self, rhs: &Dimension) -> Result<Dimension, DimensionError> {
-        self.combine(rhs, "mul", i8::checked_add)
+        self.combine(rhs, "mul", SiExponents::mul)
     }
 
     /// Checked quotient `self / rhs`.
     pub fn div(&self, rhs: &Dimension) -> Result<Dimension, DimensionError> {
-        self.combine(rhs, "div", i8::checked_sub)
+        self.combine(rhs, "div", SiExponents::div)
     }
 
     /// Checked integer power `self^n`.
@@ -275,13 +295,10 @@ impl Dimension {
                 }),
             };
         }
-        let mut out = [0i8; 7];
-        for (o, e) in out.iter_mut().zip(self.exponents()) {
-            *o = e
-                .checked_mul(n)
-                .ok_or(DimensionError::ExponentOverflow { op: "pow" })?;
-        }
-        Ok(Dimension::si(out))
+        self.si_exponents()
+            .pow(n)
+            .map(Dimension::from_si)
+            .ok_or(DimensionError::ExponentOverflow { op: "pow" })
     }
 
     /// Checked reciprocal `self⁻¹`.
@@ -381,6 +398,33 @@ mod tests {
         let small = Dimension::si([-100, 0, 0, 0, 0, 0, 0]);
         assert!(small.div(&big).is_err());
         assert!(Dimension::si([i8::MIN, 0, 0, 0, 0, 0, 0]).recip().is_err());
+    }
+
+    /// The delegation to `wireproof_si` keeps the original `i8::checked_*`
+    /// semantics on every exponent pair.
+    #[test]
+    fn si_delegation_keeps_checked_semantics() {
+        let at = |e: i8| Dimension::si([0, 0, 0, e, 0, 0, 0]);
+        let overflow = |op| DimensionError::ExponentOverflow { op };
+        for a in i8::MIN..=i8::MAX {
+            for b in i8::MIN..=i8::MAX {
+                assert_eq!(
+                    at(a).mul(&at(b)),
+                    a.checked_add(b).map(at).ok_or(overflow("mul"))
+                );
+                assert_eq!(
+                    at(a).div(&at(b)),
+                    a.checked_sub(b).map(at).ok_or(overflow("div"))
+                );
+                assert_eq!(
+                    at(a).pow(b),
+                    a.checked_mul(b).map(at).ok_or(overflow("pow"))
+                );
+            }
+        }
+        let d = Dimension::thermal_conductivity();
+        assert_eq!(Dimension::from_si(d.si_exponents()), d);
+        assert_eq!(d.si_exponents().to_array(), [1, 1, -3, 0, -1, 0, 0]);
     }
 
     #[test]
