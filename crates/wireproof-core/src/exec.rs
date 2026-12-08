@@ -3,7 +3,10 @@
 //! numeric sandbox.
 //!
 //! The child is started in its own process group (Unix) so that a timeout or an
-//! output overflow kills the whole tree, not just the direct child.
+//! output overflow kills the whole tree, not just the direct child. When the
+//! child exits on its own, whatever it left running in its group is killed
+//! too, before the child is reaped: background stragglers can neither outlive
+//! the run nor hold its output pipes open.
 
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -93,8 +96,9 @@ pub fn run_bounded(cmd: &mut Command, limits: &ExecLimits) -> std::io::Result<Ex
 
     let mut timed_out = false;
     let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
+        if exited_unreaped(&mut child)? {
+            kill_tree(&mut child);
+            break child.wait()?;
         }
         if overflow.load(Ordering::SeqCst) {
             kill_tree(&mut child);
@@ -169,18 +173,57 @@ fn collect(rx: mpsc::Receiver<ReaderResult>) -> ReaderResult {
     rx.recv_timeout(READER_GRACE).unwrap_or((Vec::new(), true))
 }
 
-/// Kills the child's whole process group (the child is not reaped yet, so its
-/// pid — the group id — cannot have been recycled).
+/// Whether the child has exited, leaving it unreaped (a zombie) so that its
+/// pid, which is also its process-group id, cannot be recycled yet.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn exited_unreaped(child: &mut Child) -> std::io::Result<bool> {
+    // SAFETY: an all-zero `siginfo_t` is a valid value of this plain C struct.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    // SAFETY: `info` is a valid, writable `siginfo_t`; WNOWAIT leaves the
+    // child waitable, so `Child::wait` still reaps it afterwards.
+    let rc = unsafe {
+        libc::waitid(
+            libc::P_PID,
+            child.id() as libc::id_t,
+            &mut info,
+            libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+        )
+    };
+    if rc != 0 {
+        let err = std::io::Error::last_os_error();
+        return match err.kind() {
+            std::io::ErrorKind::Interrupted => Ok(false),
+            _ => Err(err),
+        };
+    }
+    // SAFETY: `info` was zeroed and waitid succeeded: `si_pid` is the exited
+    // child's pid, or 0 when (WNOHANG) it is still running.
+    Ok(unsafe { info.si_pid() } != 0)
+}
+
+#[cfg(not(unix))]
+fn exited_unreaped(child: &mut Child) -> std::io::Result<bool> {
+    Ok(child.try_wait()?.is_some())
+}
+
+/// Process-group id of a child we spawned with `process_group(0)`. Never 0
+/// (`killpg(0, …)` signals the caller's own group) nor negative.
+#[cfg(unix)]
+fn group_id(pid: u32) -> Option<libc::pid_t> {
+    libc::pid_t::try_from(pid).ok().filter(|&g| g > 0)
+}
+
+/// Kills the child's whole process group. Callers only do this while the
+/// child is unreaped, so its pid — the group id — cannot have been recycled.
 #[allow(unsafe_code)]
 fn kill_tree(child: &mut Child) {
     #[cfg(unix)]
-    {
-        if let Ok(pgid) = i32::try_from(child.id()) {
-            // SAFETY: killpg has no memory-safety preconditions; `pgid` is the id
-            // of a process group we created and whose leader is still unreaped.
-            unsafe {
-                libc::killpg(pgid, libc::SIGKILL);
-            }
+    if let Some(pgid) = group_id(child.id()) {
+        // SAFETY: killpg has no memory-safety preconditions; `pgid` is the
+        // positive id of a process group we created, whose leader is unreaped.
+        unsafe {
+            libc::killpg(pgid, libc::SIGKILL);
         }
     }
     let _ = child.kill();
@@ -241,6 +284,42 @@ mod tests {
         assert_eq!(out.stdout.len(), 4096);
         assert!(!out.success());
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    /// Whether `pid` is gone (or a zombie awaiting its new parent's reap).
+    fn dead(pid: libc::pid_t) -> bool {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        #[allow(unsafe_code)]
+        // SAFETY: signal 0 only checks that the process exists.
+        let alive = unsafe { libc::kill(pid, 0) } == 0;
+        !alive || stat.contains(") Z ")
+    }
+
+    #[test]
+    fn stragglers_die_with_the_child_and_do_not_hold_the_output() {
+        let start = Instant::now();
+        // The child exits at once; its background `sleep` keeps stdout open.
+        let out = run_bounded(
+            Command::new("sh").args(["-c", "sleep 30 & echo $!"]),
+            &limits(20, 1024),
+        )
+        .unwrap();
+        assert!(out.success(), "{out:?}");
+        assert!(start.elapsed() < READER_GRACE, "{:?}", start.elapsed());
+        let pid: libc::pid_t = out.stdout_text().trim().parse().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !dead(pid) && Instant::now() < deadline {
+            thread::sleep(POLL);
+        }
+        assert!(dead(pid), "straggler {pid} outlived the run");
+    }
+
+    #[test]
+    fn process_group_ids_must_be_positive() {
+        // `killpg(0, …)` would signal our own process group.
+        assert_eq!(group_id(0), None);
+        assert_eq!(group_id(u32::MAX), None);
+        assert_eq!(group_id(4242), Some(4242));
     }
 
     #[test]
