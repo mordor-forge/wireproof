@@ -1,0 +1,22 @@
+//! # wireproof-core
+//!
+//! Deterministic core of `wireproof`: physical dimensions, admissible domains,
+//! typed law-map compositions and their static validator, the interface/domain
+//! compatibility ranker, structural mutations with exact diffs, the
+//! fault-injection benchmark, the SVG string-diagram renderer and the
+//! content-addressed registry.
+//!
+//! Nothing in this crate talks to the network, an LLM or a proof assistant.
+//! Every output is a pure function of its inputs (wall-clock timestamps are only
+//! produced by [`time::utc_now_rfc3339`] when callers explicitly ask for one).
+
+pub mod canonical;
+pub mod dimension;
+pub mod domain;
+pub mod error;
+pub mod time;
+
+pub use canonical::{content_digest, sha256_hex, to_canonical_json};
+pub use dimension::{Dimension, DimensionError};
+pub use domain::{DomainBound, DomainCompat, DomainError};
+pub use error::CoreError;
