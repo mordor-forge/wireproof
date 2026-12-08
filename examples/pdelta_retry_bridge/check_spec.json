@@ -1,0 +1,42 @@
+{
+  "id": "retry_storm_mm1_sim",
+  "composition_digest": "b2ceae199932dc719a9242d44e4a287b67be6d3287feb26933e7459eb967bf5c",
+  "command": [
+    "python3",
+    "-I",
+    "check_retry_queue.py"
+  ],
+  "timeout_secs": 30,
+  "max_output_bytes": 65536,
+  "expectations": [
+    {
+      "metric": "rho_eff",
+      "expected": 0.625,
+      "rel_tol": 1e-09,
+      "min_bound": 0.0,
+      "max_bound": 0.8
+    },
+    {
+      "metric": "daf_sim",
+      "expected": 2.6666666666666665,
+      "rel_tol": 0.01,
+      "min_bound": 1.0,
+      "max_bound": 5.0
+    },
+    {
+      "metric": "mean_latency_s",
+      "expected": 0.0026666666666666666,
+      "rel_tol": 0.01,
+      "min_bound": 0.0001,
+      "max_bound": 0.005
+    },
+    {
+      "metric": "latency_rel_error",
+      "min_bound": 0.0,
+      "max_bound": 0.01
+    }
+  ],
+  "stage_files": [
+    "check_retry_queue.py"
+  ]
+}

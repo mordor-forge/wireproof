@@ -1,0 +1,121 @@
+{
+  "id": "rpc_service",
+  "name": "Microservice RPC utilization and base latency (Software Engineering)",
+  "nodes": [
+    {
+      "instance_id": "traffic",
+      "map_id": "rpc_utilization",
+      "label": "rho = lambda / mu"
+    },
+    {
+      "instance_id": "base_lat",
+      "map_id": "service_time",
+      "label": "W0 = 1 / mu"
+    }
+  ],
+  "maps": {
+    "rpc_utilization": {
+      "id": "rpc_utilization",
+      "version": "1.0.0",
+      "name": "Offered RPC server utilization",
+      "inputs": [
+        {
+          "name": "lambda",
+          "symbol": "lambda",
+          "dimension": { "time": -1 },
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 0, "max": 600, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "1/s",
+          "description": "External RPC arrival rate"
+        },
+        {
+          "name": "mu",
+          "symbol": "mu",
+          "dimension": { "time": -1 },
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 1000, "max": 10000, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "1/s",
+          "description": "Server service rate capacity"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rho",
+          "symbol": "rho",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 0, "max": 0.6, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "1",
+          "description": "Base dimensionless server utilization"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "offered_load_cap",
+          "expression": "0 <= rho <= 0.6",
+          "description": "Admission-controlled base utilization <= 60%"
+        }
+      ],
+      "equation": "rho = lambda / mu",
+      "lean_expr": "lambda / mu"
+    },
+    "service_time": {
+      "id": "service_time",
+      "version": "1.0.0",
+      "name": "Zero-load mean RPC service time",
+      "inputs": [
+        {
+          "name": "mu",
+          "symbol": "mu",
+          "dimension": { "time": -1 },
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 1000, "max": 10000, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "1/s",
+          "description": "Server service rate capacity"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "W0",
+          "symbol": "W0",
+          "dimension": { "time": 1 },
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 0.0001, "max": 0.001, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "s",
+          "description": "Mean unloaded service duration"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "positive_service_rate",
+          "expression": "mu >= 1000",
+          "description": "Minimum provisioned service rate"
+        }
+      ],
+      "equation": "W0 = 1 / mu",
+      "lean_expr": "1 / mu"
+    }
+  },
+  "wires": [],
+  "boundary_inputs": [
+    { "node": "traffic", "port": "lambda" },
+    { "node": "traffic", "port": "mu" },
+    { "node": "base_lat", "port": "mu" }
+  ],
+  "boundary_outputs": [
+    { "node": "traffic", "port": "rho" },
+    { "node": "base_lat", "port": "W0" }
+  ],
+  "claims": [],
+  "parent_ids": []
+}

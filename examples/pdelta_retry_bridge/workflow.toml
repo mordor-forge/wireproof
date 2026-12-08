@@ -1,0 +1,19 @@
+name = "retry_storm_pdelta_bridge"
+
+[composition]
+parents = [
+  "parents/structural_p_delta.json",
+  "parents/rpc_service.json",
+]
+mutation = "mutation.json"
+
+[lean]
+source = "retry_bridge.lean"
+command = ["lean"]
+timeout_secs = 120
+
+[numeric]
+spec = "check_spec.json"
+
+[supervisor]
+max_transient_retries = 2

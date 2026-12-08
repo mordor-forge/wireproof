@@ -1,0 +1,183 @@
+{
+  "child_id": "retry_storm_pdelta_bridge",
+  "child_name": "Retry-storm queueing latency via structural P-Delta amplification",
+  "description": "Replace the structural buckling source with RPC utilization + geometric retry amplification, reusing the structural P-Delta 1/(1-rho) law directly to bound distributed-systems tail latency.",
+  "ops": [
+    {
+      "op": "remove_node",
+      "instance_id": "buckling"
+    },
+    {
+      "op": "add_node",
+      "node": {
+        "instance_id": "retry_amp",
+        "map_id": "retry_load_amplification",
+        "label": "rho_eff = rho / (1 - p_retry)"
+      },
+      "map": {
+        "id": "retry_load_amplification",
+        "version": "1.0.0",
+        "name": "Geometric retry traffic amplification",
+        "inputs": [
+          {
+            "name": "rho",
+            "symbol": "rho",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": { "min": 0, "max": 0.6, "min_inclusive": true, "max_inclusive": true }
+            },
+            "unit_label": "1",
+            "description": "Base offered utilization"
+          },
+          {
+            "name": "p_retry",
+            "symbol": "p_retry",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": { "min": 0, "max": 0.25, "min_inclusive": true, "max_inclusive": true }
+            },
+            "unit_label": "1",
+            "description": "Per-attempt retry probability"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rho_eff",
+            "symbol": "rho_eff",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": { "min": 0, "max": 0.8, "min_inclusive": true, "max_inclusive": true }
+            },
+            "unit_label": "1",
+            "description": "Effective utilization including geometric retries"
+          }
+        ],
+        "assumptions": [
+          {
+            "id": "retry_cap",
+            "expression": "0 <= p_retry <= 0.25",
+            "description": "Retry budget capped at 25% per attempt"
+          }
+        ],
+        "equation": "rho_eff = rho / (1 - p_retry)",
+        "lean_expr": "rho / (1 - p_retry)"
+      }
+    },
+    {
+      "op": "add_node",
+      "node": {
+        "instance_id": "latency",
+        "map_id": "amplified_latency",
+        "label": "W = W0 * daf"
+      },
+      "map": {
+        "id": "amplified_latency",
+        "version": "1.0.0",
+        "name": "Congested mean RPC latency",
+        "inputs": [
+          {
+            "name": "W0",
+            "symbol": "W0",
+            "dimension": { "time": 1 },
+            "domain": {
+              "kind": "interval",
+              "value": { "min": 0.0001, "max": 0.001, "min_inclusive": true, "max_inclusive": true }
+            },
+            "unit_label": "s",
+            "description": "Zero-load mean service time"
+          },
+          {
+            "name": "daf",
+            "symbol": "daf",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": { "min": 1, "max": 5, "min_inclusive": true, "max_inclusive": true }
+            },
+            "unit_label": "1",
+            "description": "Dimensionless amplification factor (reused from P-Delta law)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "W",
+            "symbol": "W",
+            "dimension": { "time": 1 },
+            "domain": {
+              "kind": "interval",
+              "value": { "min": 0.0001, "max": 0.005, "min_inclusive": true, "max_inclusive": true }
+            },
+            "unit_label": "s",
+            "description": "Mean sojourn latency under retry load"
+          }
+        ],
+        "assumptions": [],
+        "equation": "W = W0 * daf",
+        "lean_expr": "W0 * daf"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "traffic",
+        "from_port": "rho",
+        "to_node": "retry_amp",
+        "to_port": "rho"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "retry_amp",
+        "from_port": "rho_eff",
+        "to_node": "pdelta",
+        "to_port": "rho"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "base_lat",
+        "from_port": "W0",
+        "to_node": "latency",
+        "to_port": "W0"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "pdelta",
+        "from_port": "daf",
+        "to_node": "latency",
+        "to_port": "daf"
+      }
+    },
+    {
+      "op": "expose_input",
+      "node": "retry_amp",
+      "port": "p_retry"
+    },
+    {
+      "op": "expose_output",
+      "node": "latency",
+      "port": "W"
+    },
+    {
+      "op": "add_claim",
+      "id": "retry_eff_subcritical",
+      "name": "Effective retry utilization stays <= 0.8 (sub-critical)",
+      "statement_lean": "∀ (rho p : Rat), 0 ≤ rho → rho ≤ 3 / 5 → 0 ≤ p → p ≤ 1 / 4 → retry_load_amplification.rho_eff rho p ≤ 4 / 5",
+      "description": "Admission cap rho <= 0.6 and retry cap p <= 0.25 prevent metastable retry-storm collapse."
+    },
+    {
+      "op": "add_claim",
+      "id": "pdelta_ceiling_5x",
+      "name": "Reused P-Delta amplification stays <= 5x SLA ceiling",
+      "statement_lean": "∀ (rho : Rat), 0 ≤ rho → rho ≤ 4 / 5 → p_delta_amplification.daf rho ≤ 5",
+      "description": "Sub-critical effective utilization bounds latency amplification to at most 5x."
+    }
+  ]
+}

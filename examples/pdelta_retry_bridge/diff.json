@@ -1,0 +1,91 @@
+{
+  "parent_digests": [
+    "393a3661e589ba3a380107ab6d039e77a9f7d5c73d2fce44fa986d1f32e472bf",
+    "42066aaf881e657b5ae6ddec4b9b777f38ec9f75dc0e077454fa65b47754bcb0"
+  ],
+  "child_digest": "b2ceae199932dc719a9242d44e4a287b67be6d3287feb26933e7459eb967bf5c",
+  "preserved_maps": [
+    "p_delta_amplification",
+    "rpc_utilization",
+    "service_time"
+  ],
+  "added_maps": [
+    "amplified_latency",
+    "retry_load_amplification"
+  ],
+  "removed_maps": [
+    "euler_load_ratio"
+  ],
+  "replaced_maps": [],
+  "preserved_assumptions": [
+    "p_delta_amplification::pole_margin",
+    "rpc_utilization::offered_load_cap",
+    "service_time::positive_service_rate"
+  ],
+  "new_assumptions": [
+    "retry_load_amplification::retry_cap"
+  ],
+  "removed_assumptions": [
+    "euler_load_ratio::subcritical_load"
+  ],
+  "domain_changes": [],
+  "wire_changes": [
+    {
+      "change": "removed",
+      "wire": {
+        "from_node": "buckling",
+        "from_port": "rho",
+        "to_node": "pdelta",
+        "to_port": "rho"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "traffic",
+        "from_port": "rho",
+        "to_node": "retry_amp",
+        "to_port": "rho"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "retry_amp",
+        "from_port": "rho_eff",
+        "to_node": "pdelta",
+        "to_port": "rho"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "base_lat",
+        "from_port": "W0",
+        "to_node": "latency",
+        "to_port": "W0"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "pdelta",
+        "from_port": "daf",
+        "to_node": "latency",
+        "to_port": "daf"
+      }
+    }
+  ],
+  "added_nodes": [
+    "retry_amp",
+    "latency"
+  ],
+  "removed_nodes": [
+    "buckling"
+  ],
+  "added_claims": [
+    "pdelta_ceiling_5x",
+    "retry_eff_subcritical"
+  ],
+  "removed_claims": []
+}

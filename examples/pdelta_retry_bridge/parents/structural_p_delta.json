@@ -1,0 +1,134 @@
+{
+  "id": "structural_p_delta",
+  "name": "Structural Euler buckling and P-Delta amplification (Physics/Engineering)",
+  "nodes": [
+    {
+      "instance_id": "buckling",
+      "map_id": "euler_load_ratio",
+      "label": "rho = F / F_cr"
+    },
+    {
+      "instance_id": "pdelta",
+      "map_id": "p_delta_amplification",
+      "label": "DAF = 1 / (1 - rho)"
+    }
+  ],
+  "maps": {
+    "euler_load_ratio": {
+      "id": "euler_load_ratio",
+      "version": "1.0.0",
+      "name": "Axial load ratio against Euler critical buckling load",
+      "inputs": [
+        {
+          "name": "F",
+          "symbol": "F",
+          "dimension": { "mass": 1, "length": 1, "time": -2 },
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 0, "max": 80000, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "N",
+          "description": "Applied axial compressive load"
+        },
+        {
+          "name": "F_cr",
+          "symbol": "F_cr",
+          "dimension": { "mass": 1, "length": 1, "time": -2 },
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 100000, "max": 1000000, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "N",
+          "description": "Euler critical buckling load pi^2 E I / L^2"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rho",
+          "symbol": "rho",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 0, "max": 0.8, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "1",
+          "description": "Dimensionless stability load ratio"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "subcritical_load",
+          "expression": "0 <= rho <= 0.8",
+          "description": "Column operated below 80% of Euler critical buckling load"
+        }
+      ],
+      "equation": "rho = F / F_cr",
+      "lean_expr": "F / F_cr"
+    },
+    "p_delta_amplification": {
+      "id": "p_delta_amplification",
+      "version": "1.0.0",
+      "name": "Second-order P-Delta deflection magnification factor",
+      "inputs": [
+        {
+          "name": "rho",
+          "symbol": "rho",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 0, "max": 0.8, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "1",
+          "description": "Dimensionless proximity to singular instability"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "daf",
+          "symbol": "daf",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": { "min": 1, "max": 5, "min_inclusive": true, "max_inclusive": true }
+          },
+          "unit_label": "1",
+          "description": "Dimensionless amplification factor 1 / (1 - rho)"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "pole_margin",
+          "expression": "1 - rho >= 0.2",
+          "description": "Bounded away from singular collapse at rho = 1"
+        }
+      ],
+      "equation": "daf = 1 / (1 - rho)",
+      "lean_expr": "1 / (1 - rho)"
+    }
+  },
+  "wires": [
+    {
+      "from_node": "buckling",
+      "from_port": "rho",
+      "to_node": "pdelta",
+      "to_port": "rho"
+    }
+  ],
+  "boundary_inputs": [
+    { "node": "buckling", "port": "F" },
+    { "node": "buckling", "port": "F_cr" }
+  ],
+  "boundary_outputs": [
+    { "node": "pdelta", "port": "daf" }
+  ],
+  "claims": [
+    {
+      "id": "pdelta_margin_pos",
+      "name": "P-Delta stability margin stays strictly positive",
+      "statement_lean": "∀ (rho : Rat), 0 ≤ rho → rho ≤ 4 / 5 → 0 < 1 - rho",
+      "description": "Load ratio <= 0.8 keeps the denominator strictly positive.",
+      "proof_lean": "intro rho _ hle\ngrind"
+    }
+  ],
+  "parent_ids": []
+}
