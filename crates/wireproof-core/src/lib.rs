@@ -16,9 +16,12 @@ pub mod diagram;
 pub mod dimension;
 pub mod domain;
 pub mod error;
+pub mod exec;
 pub mod fault_bench;
 pub mod graph;
 pub mod mutation;
+pub mod receipts;
+pub mod registry;
 pub mod time;
 
 pub use canonical::{content_digest, sha256_hex, to_canonical_json};
@@ -33,3 +36,7 @@ pub use graph::{
     Severity, SourceRef, ValidationIssue, ValidationReport, Wire, validate_composition,
 };
 pub use mutation::{MutationDiff, MutationOp, MutationPlan, apply_mutation, apply_plan};
+pub use receipts::{
+    DiagnosticSeverity, LeanDiagnostic, MetricResult, NumericCheckReceipt, ProofCertificate,
+};
+pub use registry::{IndexEntry, ObjectKind, Registry, RegistryObject};
