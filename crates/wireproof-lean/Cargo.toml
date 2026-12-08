@@ -1,0 +1,18 @@
+[package]
+name = "wireproof-lean"
+description = "Lean 4 emitter, statement lock, verifier drivers and bounded proof repair for wireproof."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wireproof-core.workspace = true
+wireproof-llm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

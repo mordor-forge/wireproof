@@ -619,6 +619,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "wireproof-lean"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "wireproof-core",
+ "wireproof-llm",
+]
+
+[[package]]
 name = "wireproof-llm"
 version = "0.1.0"
 dependencies = [

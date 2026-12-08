@@ -1,6 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["crates/wireproof-core", "crates/wireproof-llm"]
+members = [
+    "crates/wireproof-core",
+    "crates/wireproof-lean",
+    "crates/wireproof-llm",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +14,8 @@ publish = false
 
 [workspace.dependencies]
 wireproof-core = { path = "crates/wireproof-core" }
+# TLS is opted into by the binary; libraries only need the trait.
+wireproof-llm = { path = "crates/wireproof-llm", default-features = false }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
