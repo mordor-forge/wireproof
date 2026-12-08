@@ -118,14 +118,14 @@ fn certificate(
 /// lines are appended to the preceding message.
 pub fn parse_diagnostics(output: &str) -> Vec<LeanDiagnostic> {
     let mut out: Vec<LeanDiagnostic> = Vec::new();
-    for line in output.lines() {
-        if let Some(d) = parse_header(line) {
+    for line in logical_lines(output) {
+        if let Some(d) = parse_header(&line) {
             out.push(d);
-        } else if axiom_line(line).is_some() {
+        } else if axiom_line(&line).is_some() {
             continue;
         } else if let Some(last) = out.last_mut() {
             last.message.push('\n');
-            last.message.push_str(line);
+            last.message.push_str(&line);
         }
     }
     for d in &mut out {
@@ -206,7 +206,40 @@ fn axiom_line(line: &str) -> Option<(String, Vec<String>)> {
 
 /// Collects every axiom report in `output`.
 pub fn parse_axiom_reports(output: &str) -> BTreeMap<String, Vec<String>> {
-    output.lines().filter_map(axiom_line).collect()
+    logical_lines(output)
+        .iter()
+        .filter_map(|l| axiom_line(l))
+        .collect()
+}
+
+/// Longest wrapped axiom list we will join (one axiom per line).
+const MAX_AXIOM_WRAP: usize = 4096;
+
+fn opens_axiom_list(line: &str) -> bool {
+    let text = parse_header(line).map_or_else(|| line.to_string(), |d| d.message);
+    let t = text.trim();
+    t.starts_with('\'') && t.contains("' depends on axioms: [") && !t.contains(']')
+}
+
+/// Output lines with `#print axioms` reports that Lean wrapped at its
+/// pretty-printer width joined back into single lines.
+fn logical_lines(output: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut lines = output.lines();
+    while let Some(line) = lines.next() {
+        let mut joined = line.to_string();
+        if opens_axiom_list(line) {
+            for next in lines.by_ref().take(MAX_AXIOM_WRAP) {
+                joined.push(' ');
+                joined.push_str(next.trim());
+                if next.contains(']') {
+                    break;
+                }
+            }
+        }
+        out.push(joined);
+    }
+    out
 }
 
 /// Runs a real Lean toolchain.
@@ -525,6 +558,21 @@ mod tests {
         assert!(ax["T.t2"].is_empty());
         let ax = parse_axiom_reports("f.lean:9:0: info: 'T.t3' depends on axioms: [Quot.sound]");
         assert_eq!(ax["T.t3"], vec!["Quot.sound".to_string()]);
+        // Lean wraps long reports at its pretty-printer width.
+        let wrapped = "'A.very_long_theorem_name' depends on axioms: [propext,\n Classical.choice,\n sorryAx]\n\
+                       x.lean:3:0: error: boom\n";
+        let ax = parse_axiom_reports(wrapped);
+        assert_eq!(
+            ax["A.very_long_theorem_name"],
+            vec![
+                "propext".to_string(),
+                "Classical.choice".into(),
+                "sorryAx".into()
+            ]
+        );
+        let d = parse_diagnostics(wrapped);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d[0].message, "boom");
     }
 
     #[test]
