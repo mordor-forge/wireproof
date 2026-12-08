@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/wireproof-si",
     "crates/wireproof-core",
     "crates/wireproof-lean",
     "crates/wireproof-llm",

@@ -1,0 +1,13 @@
+[package]
+name = "wireproof-si"
+description = "Pure, pointer-free SI exponent algebra for wireproof: seven i8 exponents with checked operations on top of exact scalar kernels."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Zero dependencies, by design.
+[dependencies]
+
+[lints]
+workspace = true
