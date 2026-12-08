@@ -46,13 +46,25 @@ cargo run -q -p wireproof-cli -- doctor
 cargo run -q -p wireproof-cli -- run examples/thermal_beam/workflow.toml --mock-lean
 ```
 
-`wireproof` has 11 subcommands:
+`wireproof` has 14 subcommands, which together expose every library crate:
 
 - `init`, `doctor`
+- `extract`, `register`: turn documents into validated law maps (`wireproof-llm`) and store them in the content-addressed registry
 - `validate`, `rank-connections`
-- `mutate`, `emit-lean`, `verify`
+- `mutate`, `emit-lean`, `verify`, `repair`: `repair` is the bounded, statement-locked LLM proof-repair loop
 - `test-numeric`, `draw`, `bench-faults`
 - `run`
+
+`extract` and `repair` work with any OpenAI-compatible endpoint. Here they run against a local one:
+
+```bash
+wireproof extract paper.txt --base-url http://127.0.0.1:8080/v1 --model local \
+  --out-dir maps/ --registry reg/            # PDFs: add --ingest-cmd pdftotext '{input}' -
+wireproof register reg/ child.json --verify  # validate + store; exit 1 on a tampered registry
+wireproof rank-connections reg/ --top 10
+wireproof repair child.json --out child.lean --trace-out trace.json \
+  --base-url http://127.0.0.1:8080/v1 --model local --lean "$(command -v lean)"
+```
 
 Exit codes: `0` passed, `1` failing verdict, `2` usage or I/O error. The worked example in [examples/thermal_beam](examples/thermal_beam/README.md) runs through every crate:
 
@@ -69,6 +81,11 @@ Exit codes: `0` passed, `1` failing verdict, `2` usage or I/O error. The worked 
   - It bans `sorry`/`admit`/`axiom`/`unsafe`/`native_decide`, the compiler's `lc*` axioms, metaprogramming and `#` commands.
   - It rejects string literals containing `{`, because an interpolated string (`s!"…"`, `dbg_trace "…"`) could hide code from the scan.
   - It runs before any verifier. A `#print axioms` audit then allows only `propext`, `Classical.choice` and `Quot.sound`.
+- **LLM endpoints (`wireproof-llm`, `extract`, `repair`):**
+  - No flag carries an API key. `--api-key-env VAR` names the environment variable to read, so the key never appears in `ps` or shell history. Errors name the variable but never print its value.
+  - Extracted maps are validated deterministically before anything is written or registered. An id must be usable as a file name.
+  - An `--ingest-cmd` may not put `{input}` in `argv[0]`, so the document can never be run as the program.
+  - `repair` checks the statement lock before every verifier call.
 - **Sandbox (`wireproof-runner`):** checks get `env_clear()` plus a fixed `PATH`, with `HOME`/`TMPDIR` inside the sandbox. Host secrets never reach them, and anything a check leaves running in its process group is killed when it exits. This isolates the environment and working directory; it is not an OS-level jail.
 - **Supervisor (`wireproof-cli`):**
   - It writes only to its run directory, atomically.

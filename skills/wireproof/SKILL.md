@@ -1,6 +1,6 @@
 ---
 name: wireproof
-description: Build, validate, mutate, formally verify (Lean 4), and numerically check typed mathematical or physical models with the `wireproof` CLI. Use when authoring `LawMap`/`Composition`/`MutationPlan` JSONs, discovering cross-domain connections via `rank-connections`, proving statement-locked Lean 4 `Rat` theorems, running sandboxed numerical checks, or resuming checkpointed workflows.
+description: Build, validate, mutate, formally verify (Lean 4), and numerically check typed mathematical or physical models with the `wireproof` CLI. Use when authoring `LawMap`/`Composition`/`MutationPlan` JSONs, extracting law maps from documents with an LLM (`extract`), registering artifacts (`register`), discovering cross-domain connections via `rank-connections`, proving or LLM-repairing (`repair`) statement-locked Lean 4 `Rat` theorems, running sandboxed numerical checks, or resuming checkpointed workflows.
 ---
 
 # `wireproof` Workflow
@@ -16,13 +16,15 @@ For full JSON schemas, `MutationOp` variants, `workflow.toml` syntax, and troubl
    - If `lean` is installed outside `PATH`, pass `--lean /path/to/lean` (or `WIREPROOF_LEAN_BIN`). For offline CI or mock runs without Lean, use `--mock-lean` / `--mock-pass`.
    - **Done when:** `doctor` succeeds and you know whether verification runs live Lean 4 or `--mock-lean`.
 
-2. **Author and validate parent compositions**
+2. **Author or extract law maps, then validate parent compositions**
+   - To pull candidate maps out of a document, run `wireproof extract <doc> --base-url <url> --model <name> --out-dir <maps_dir> --registry <registry_dir> --json`. For a PDF, append `--ingest-cmd pdftotext '{input}' -` as the last flag. For a keyed endpoint, `export` the key and pass `--api-key-env VAR`; never put the key on the command line. Treat accepted maps as proposals to review. `rejected` lists every candidate that failed validation, with the reason.
+   - Store hand-authored maps and compositions with `wireproof register <registry_dir> <file.json>...`. Every file is validated first, and nothing is stored if any file is invalid.
    - Write each parent `Composition` JSON with exact integer SI `dimension` exponents (`{}` for dimensionless), adjacently tagged `domain` bounds (`{"kind": "interval", "value": {...}}`), `equation`, `lean_expr` (Lean 4 `Rat` term over input symbols), and `claims`.
    - Run `wireproof validate <parent.json>` on every parent.
    - **Done when:** every parent reports `VALID` with `0 error(s)`.
 
 3. **Discover cross-domain bridges (when composing across registries)**
-   - Run `wireproof rank-connections <registry_dir> --top 10` on a content-addressed registry directory (`index.jsonl` + `objects/`, e.g. from `wireproof run` or `wireproof init`).
+   - Run `wireproof rank-connections <registry_dir> --top 10` on a content-addressed registry directory (`index.jsonl` + `objects/`, e.g. from `extract --registry`, `register`, `wireproof run` or `wireproof init`). Run `wireproof register <registry_dir> --verify` first if the registry came from elsewhere.
    - Prefer `GuaranteedSubset` edges for proof reuse; for `PartialOverlap { guard_required }`, add the required domain narrowing or assumption guard in the mutation plan.
    - **Done when:** every candidate cross-domain wire has a verified dimensional match and admissible domain classification.
 
@@ -37,6 +39,7 @@ For full JSON schemas, `MutationOp` variants, `workflow.toml` syntax, and troubl
    - Copy `<emitted.lean>` to `<proofs.lean>` and edit **only** the indented tactic blocks after `:= by`. Keep every declaration, header, and theorem statement identical to `<emitted.lean>`.
    - Core Lean 4 `Rat` proofs need no Mathlib: use `grind`, `Rat.mul_nonneg`, `Rat.mul_pos`, `Rat.mul_le_mul_of_nonneg_left`, and for division rewrite via `rw [Rat.div_def]` + `Rat.mul_inv_cancel` (core Lean 4 omits `Rat.div_nonneg`).
    - Run `wireproof verify <child.json> --lean-file <proofs.lean> [--lean <path> | --mock-pass]`.
+   - If some proofs still fail, `wireproof repair <child.json> --lean-file <proofs.lean> --out <repaired.lean> --trace-out <trace.json> --base-url <url> --model <name> [--lean <path>]` asks an LLM for new tactic bodies under the statement lock. A reply that weakens a statement aborts the run (`aborted_on_tamper`, exit 1) without running Lean; read the trace and fix that proof by hand.
    - **Done when:** `verify` reports `VERIFIED` for all theorems with only standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
 
 6. **Bind and run the sandboxed numerical check**
@@ -52,5 +55,6 @@ For full JSON schemas, `MutationOp` variants, `workflow.toml` syntax, and troubl
 ## Hard Security Boundaries
 
 - **Statement lock:** Only `:= by` tactic lines indented strictly right of `theorem` may change. String literals containing `{`, banned escape hatches (`sorry`, `admit`, `axiom`, `unsafe`, `native_decide`, `lcProof`, `#` commands), and altered headers fail closed before Lean runs.
+- **LLM boundary:** `extract` and `repair` read an API key only through `--api-key-env`. Extracted maps and repaired proofs are proposals: deterministic validation and the statement lock decide what is kept.
 - **Sandbox:** Checks execute in a fresh temp directory with `env_clear()` + minimal `PATH`, hard timeout + process-group kill, and frozen Rust grading (`NaN`/`Inf`/missing metrics always fail).
 - **Supervisor:** Recorded verdicts and input digests are immutable across `--resume`; a failing verdict is final.

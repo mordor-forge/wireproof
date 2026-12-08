@@ -12,13 +12,15 @@ This guide explains how `wireproof` turns domain laws—whether hand-authored or
   Documents / Specs / Human Knowledge
        │
        ├──► Hand-authored JSON `LawMap`s / `Composition`s
-       └──► `wireproof-llm` (optional library boundary)
+       │      └──► `register` (validated before storage)
+       └──► `wireproof-llm` via `extract` (optional, untrusted until validated)
               • `DocumentIngestor` (`PlainTextIngestor` or user-configured `CommandIngestor`)
               • `OpenAiCompatClient` (local or remote endpoint, secret-redacted)
-              • `extract_law_maps` (strict schema + domain validation; records SHA-256 provenance)
+              • `extract_law_maps` + `validate_law_map` (strict schema + domain validation;
+                records SHA-256 provenance)
        │
        ▼
-  Content-Addressed Registry (`wireproof-core/registry.rs`)
+  Content-Addressed Registry (`wireproof-core/registry.rs`; `register --verify`)
     `index.jsonl` + `objects/<sha256>.json` (re-hashed on every read)
        │
        ├──► Deterministic Cross-Domain Ranker (`rank-connections`)
@@ -27,8 +29,9 @@ This guide explains how `wireproof` turns domain laws—whether hand-authored or
        │
        ├──► Structural Mutation & Diff (`mutate`) + Static Validator (`validate`, `bench-faults`)
        │
-       ├──► Statement-Locked Lean 4 Kernel (`emit-lean`, `verify`)
+       ├──► Statement-Locked Lean 4 Kernel (`emit-lean`, `verify`, `repair`)
        │      SHA-256 header & skeleton lock + banned-token guard BEFORE Lean runs
+       │      (also before every LLM-proposed repair candidate)
        │      + `#print axioms` audit (`propext`, `Classical.choice`, `Quot.sound` only)
        │
        ├──► Sandboxed Numerical Solver (`test-numeric`)
@@ -203,15 +206,70 @@ When editing `proofs.lean` after `wireproof emit-lean`:
 2. Keep every header, definition, structure, namespace, and theorem signature byte-compatible with the emitted lock manifest.
 3. Never use `sorry`, `admit`, `axiom`, `opaque`, `unsafe`, `native_decide`, `implemented_by`, `extern`, `lcProof`, `#` commands, or string literals containing `{`.
 
+### Repairing Proofs with an LLM (`wireproof repair`)
+
+When `verify` reports failing theorems, `repair` can ask an OpenAI-compatible model for new tactic bodies:
+
+```bash
+wireproof repair child.json --lean-file proofs.lean --out repaired.lean --trace-out trace.json \
+  --base-url http://127.0.0.1:8080/v1 --model local --lean "$(command -v lean)"
+```
+
+- **What the model sees:** only the failing theorem and its compiler diagnostics.
+- **What changes:** only the body after `:= by` is spliced in.
+- **When candidates are checked:** the statement lock is checked on the starting file and on every candidate before Lean runs. A reply that breaks the lock ends the run as `aborted_on_tamper` (exit 1) and Lean never sees it. Examples: adding `sorry` or an axiom, using `s!"…"`, or smuggling in a declaration.
+- **How long it runs:** `--max-attempts` (1–10, default 3) bounds the rounds.
+- **Outputs:**
+  - `--out` is written only when the result verifies.
+  - `--trace-out` always records every prompt digest, response and verdict.
+  - `--json` adds `verifier_calls`, so you can confirm a rejected reply never reached Lean.
+- **Exit codes:** `0` verified, `1` not verified (exhausted, aborted or unrepairable), `2` when Lean or the endpoint could not be used at all.
+- **Choosing a verifier:** use the same flags as `verify` (`--lean`, `--lake-project`, `--timeout-secs`). `--mock-fail-then-pass` replaces Lean with an offline mock that fails the first theorem once.
+- **Endpoint flags:** the same as `extract`, but the request timeout is `--llm-timeout-secs`.
+
 ---
 
 ## 4. Cross-Domain Discovery Workflow
 
-1. Run `wireproof run workflow.toml` (or populate a registry via `wireproof init`) to store certified `LawMap`s from multiple domains.
+1. Populate a registry with `LawMap`s from several domains:
+   - `wireproof extract <doc> … --registry <reg>` proposes maps from a document;
+   - `wireproof register <reg> <map.json|composition.json>…` stores hand-authored ones;
+   - `wireproof run workflow.toml` stores certified runs in `<run_dir>/registry`.
+
+   Check integrity at any time with `wireproof register <reg> --verify` (exit 1 on a corrupt or tampered blob).
 2. Run `wireproof rank-connections <registry_dir> --top 10` to enumerate all directed `(src.out -> dst.in)` port pairs, prune incompatible SI dimensions and disjoint domains, and inspect:
    - `GuaranteedSubset` bridges (directly composable with proof reuse);
    - `PartialOverlap { guard_required }` bridges (composable once an explicit guard or narrower domain assumption is added).
 3. Author a `MutationPlan` wiring the discovered bridge, verify with `wireproof mutate` + `bench-faults`, emit and prove claims in Lean 4, and cross-check with a sandboxed numerical solver.
+
+### Extracting Law Maps from Documents (`wireproof extract`)
+
+```bash
+wireproof extract paper.pdf --base-url http://127.0.0.1:8080/v1 --model local \
+  --out-dir maps/ --registry reg/ --json \
+  --ingest-cmd pdftotext -layout '{input}' -
+```
+
+- **Ingestion:**
+  - Without `--ingest-cmd`, the document is read as UTF-8 text (8 MiB cap).
+  - `--ingest-cmd` runs an extractor of your choice with a cleared environment, a 60 s timeout and a 16 MiB output cap. `{input}` must be in an argument, never the program.
+  - Quote `'{input}'`: fish expands the braces otherwise.
+  - The flag consumes every following argument, so put it last or end it with `\;`.
+- **The endpoint:**
+  - Any OpenAI-compatible URL works, local or remote.
+  - For a keyed endpoint, `export` the key and pass `--api-key-env VAR`. There is deliberately no flag that takes the key itself.
+  - `--max-chars` (default 100 000) bounds the text sent to the model.
+- **Validation:** a candidate is accepted only if it:
+  - passes the schema;
+  - passes `validate_law_map`: non-empty id and name, at least one output, unique ports, well-formed domains, unique assumption ids;
+  - has an id usable as a file name (`[A-Za-z0-9_][A-Za-z0-9_.-]*`, at most 128 bytes).
+
+  Everything else is listed under `rejected` with a reason.
+- **Outputs:**
+  - Accepted maps go to `<out-dir>/<id>.json` (atomic writes) and/or into `--registry`, which `rank-connections` reads directly.
+  - Each map's `provenance` records the document.
+  - The model's raw reply is pinned by `response_sha256`.
+- **Exit codes:** `0` with at least one accepted map, `1` when the model answered but nothing passed, `2` on usage, I/O or endpoint errors.
 
 See complete worked examples in [examples/thermal_beam](../examples/thermal_beam/README.md) and [examples/pdelta_retry_bridge](../examples/pdelta_retry_bridge/README.md).
 
@@ -226,4 +284,9 @@ See complete worked examples in [examples/thermal_beam](../examples/thermal_beam
 | `axiom audit: ... depends on non-standard axioms sorryAx` | A tactic failed earlier in the theorem, causing Lean to synthesize `sorryAx`. Fix the preceding compiler diagnostic. |
 | `input 'check_spec.json' changed since the run started` | Supervisor enforces verdict immutability on `--resume`. Restore original inputs or start a fresh `--run-dir`. |
 | `composition_digest mismatch` | Update `check_spec.json`'s `composition_digest` to the SHA-256 printed by `wireproof mutate` / `validate`. |
+| `` --api-key-env: environment variable `X` is not set `` | `export X=…` in the shell that runs `wireproof`. Never pass the key itself on the command line. |
+| `extractor failed … unrecognized option '--json'` | `--ingest-cmd` consumed the flags after it. Put it last or end it with `\;`. |
+| `NO VALID MAPS` from `extract` (exit 1) | The model answered, but every candidate failed validation. Read the `rejected` reasons (`--json`) and tighten the document or try another model. |
+| `ABORTED: a response broke the statement lock` from `repair` | The model tried to weaken a proof (for example `sorry`, an axiom or a new declaration). Nothing was written. Inspect `--trace-out`, then retry with another model or fix the proof by hand. |
+| `CORRUPT registry` from `register --verify` | A stored object no longer hashes to its digest. Restore the registry from version control or rebuild it with `register`/`extract`. |
 | `0 maps, 0 untyped port pairs` in `rank-connections` | Pass a content-addressed registry directory (`index.jsonl` + `objects/`), such as `<run_dir>/registry`, not a folder of loose map JSON files. |

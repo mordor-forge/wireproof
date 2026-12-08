@@ -187,18 +187,36 @@ Stages: `Pending -> Validated -> LeanEmitted -> LeanVerified -> NumericVerified 
 - **No self-modifying supervisor:** Retry budgets and crash recovery are pure state-machine transitions; no code path can edit Rust/Lean/spec files or relax pass tolerances.
 
 ### 7.2 CLI Subcommands
-Implement all 11 subcommands via `clap`:
+Implement all 14 subcommands via `clap`, listed in pipeline order. Together they expose every library crate. Exit codes: `0` passed, `1` failing verdict, `2` usage, I/O or endpoint error.
 1. `wireproof init <dir>`
-2. `wireproof doctor [--json]`
-3. `wireproof validate <composition.json> [--json]`
-4. `wireproof rank-connections <registry_dir> [--top N] [--json]`
-5. `wireproof mutate <parent.json> --op <mutation.json> --out <child.json> [--diff-out <diff.json>]`
-6. `wireproof emit-lean <composition.json> --out <file.lean> [--manifest <lock.json>]`
-7. `wireproof verify <composition.json> [--lean-file <file.lean>] [--mock-pass] [--json]`
-8. `wireproof test-numeric <spec.json> [--out <receipt.json>] [--json]`
-9. `wireproof draw <composition.json> [--diff <diff.json>] --out <diagram.svg>`
-10. `wireproof bench-faults <composition.json> [--json]`
-11. `wireproof run <workflow.toml> [--resume] [--mock-lean]`
+2. `wireproof doctor [--json] [--lean <bin>]`
+3. `wireproof extract <document> --base-url <url> --model <name> [--api-key-env <VAR>] [--timeout-secs N] [--max-retries N] [--max-chars N] [--out-dir <dir>] [--registry <dir>] [--json] [--ingest-cmd <ARG>... [;]]`
+4. `wireproof register <registry_dir> [artifact.json...] [--kind auto|map|composition] [--verify] [--json]`
+5. `wireproof validate <composition.json> [--json]`
+6. `wireproof rank-connections <registry_dir> [--top N] [--certified <map_id>]... [--json]`
+7. `wireproof mutate <parent.json> --op <mutation.json> --out <child.json> [--diff-out <diff.json>] [--with <parent.json>]...`
+8. `wireproof emit-lean <composition.json> --out <file.lean> [--manifest <lock.json>]`
+9. `wireproof verify <composition.json> [--lean-file <file.lean>] [--mock-pass | --lean <bin> | --lake-project <dir>] [--timeout-secs N] [--out <cert.json>] [--json]`
+10. `wireproof repair <composition.json> --out <file.lean> --base-url <url> --model <name> [--lean-file <file.lean>] [--trace-out <trace.json>] [--max-attempts 1..=10] [--mock-fail-then-pass | --lean <bin> | --lake-project <dir>] [--timeout-secs N] [--api-key-env <VAR>] [--llm-timeout-secs N] [--max-retries N] [--json]`
+11. `wireproof test-numeric <spec.json> [--out <receipt.json>] [--composition <composition.json>] [--json]`
+12. `wireproof draw <composition.json> [--diff <diff.json>] --out <diagram.svg>`
+13. `wireproof bench-faults <composition.json> [--json]`
+14. `wireproof run <workflow.toml> [--resume] [--mock-lean] [--run-dir <dir>] [--until <stage>] [--lean <bin>] [--json]`
+
+Rules for the three library-facing commands:
+- **Endpoint secrets:** `extract` and `repair` accept no flag carrying an API key, so a key never shows up in `ps` output or shell history. The key is read at call time from the variable named by `--api-key-env`. Errors name that variable but never print its value. URLs carrying credentials or query strings are rejected.
+- **`extract`:**
+  - `--ingest-cmd` takes the argv of a `CommandIngestor`. The template must put `{input}` in an argument, never in `argv[0]`. The command runs under a timeout and an output cap, and the document is hashed before and after the run. Without the flag, the `PlainTextIngestor` reads the document under a size cap.
+  - A candidate is accepted only if it passes `extract_law_maps`, then `validate_law_map`, and has an id usable as a file name (`[A-Za-z0-9_][A-Za-z0-9_.-]*`, at most 128 bytes).
+  - Accepted maps are written atomically to `<out-dir>/<id>.json`, stored in `--registry`, or both.
+  - Exit `0` when at least one map is accepted, `1` when the model answered but no map passed validation.
+- **`register`:**
+  - Every file is parsed and validated before any file is stored. One invalid file means nothing is stored, and the command exits `1`.
+  - With `--verify`, every stored object is re-hashed first. A corrupt or tampered blob makes the command exit `1` without storing anything.
+- **`repair`:**
+  - Runs `repair_proofs`. The statement lock is checked on the starting file and on every candidate before any verifier call.
+  - A reply that breaks the lock ends the run as `aborted_on_tamper` (exit `1`) without running Lean. Examples: `sorry`, `axiom`, `s!"…"`, or a smuggled declaration.
+  - `--out` is written atomically, and only when the result verifies. `--trace-out` always records the `RepairTrace`.
 
 ---
 
@@ -231,6 +249,10 @@ The implementation is complete when ALL of the following pass cleanly on `cachyo
    - Sandboxed `NumericRunner` verifying timeout kill, stripped env (zero secret leak), pass/fail grading, and NaN rejection
    - Checkpointed `pipeline` crash-and-resume test
    - Full CLI end-to-end test on `examples/thermal_beam/` (validate, mutate, emit-lean, verify, test-numeric, draw SVG, bench-faults, rank-connections, run)
+   - Offline CLI end-to-end tests of `extract`, `register` and `repair` against a loopback LLM server:
+     - `extract` with plain text and with `--ingest-cmd`, valid and rejected candidates, and `--registry` feeding `rank-connections`;
+     - `register` auto-detecting maps and compositions, with `--verify` catching a tampered blob;
+     - `repair` succeeding on a reply that honours the lock, and aborting on tampered replies without Lean ever seeing them.
 2. `cargo clippy --workspace --all-targets -- -D warnings` — **0 warnings**.
 3. `cargo fmt --all -- --check` — **clean**.
 4. Clean git history (small logical commits, zero AI co-author trailers, clean `git status`).
