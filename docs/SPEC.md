@@ -127,6 +127,7 @@ Given a registry of `LawMap` components:
 ### 4.2 Statement-Lock Guard (`statement_lock.rs`) — HARD SECURITY BOUNDARY
 - Extracts every `theorem` / `lemma` declaration header (from keyword through `: <type>` up to `:=`) after stripping Lean line (`--`) and nested block (`/- ... -/`) comments and normalizing whitespace.
 - Scans the entire file for banned escape hatches outside comments/strings: `sorry`, `admit`, `axiom`, `opaque`, `unsafe`, `native_decide`, `implemented_by`, `extern`.
+- Rejects any string literal containing `{`: interpolated strings (`s!"…{e}…"`, `dbg_trace "…{e}…"`) embed code that a string-skipping scan would miss.
 - `verify_statement_lock(expected: &StatementLockManifest, candidate_lean: &str) -> Result<(), LockViolation>`:
   - Fails hard if any expected theorem is missing, renamed, modified in type/hypotheses, or if any banned token is present.
 

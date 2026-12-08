@@ -48,14 +48,16 @@ Exit codes: `0` passed, `1` failing verdict, `2` usage or I/O error. The worked 
 
 - **Statement lock (`wireproof-lean`):**
   - It hashes every normalized theorem header and every non-proof command.
-  - Proofs must be `:= by` tactic blocks that cannot escape to column 0.
-  - It bans `sorry`/`admit`/`axiom`/`unsafe`/`native_decide`, metaprogramming and `#` commands.
+  - Proofs must be `:= by` tactic blocks indented right of their theorem; any Lean command keyword ends the block.
+  - It bans `sorry`/`admit`/`axiom`/`unsafe`/`native_decide`, the compiler's `lc*` axioms, metaprogramming and `#` commands.
+  - It rejects string literals containing `{`, because an interpolated string (`s!"…"`, `dbg_trace "…"`) could hide code from the scan.
   - It runs before any verifier. A `#print axioms` audit then allows only `propext`, `Classical.choice` and `Quot.sound`.
-- **Sandbox (`wireproof-runner`):** checks get `env_clear()` plus a fixed `PATH`, with `HOME`/`TMPDIR` inside the sandbox. Host secrets never reach them. This isolates the environment and working directory; it is not an OS-level jail.
+- **Sandbox (`wireproof-runner`):** checks get `env_clear()` plus a fixed `PATH`, with `HOME`/`TMPDIR` inside the sandbox. Host secrets never reach them, and anything a check leaves running in its process group is killed when it exits. This isolates the environment and working directory; it is not an OS-level jail.
 - **Supervisor (`wireproof-cli`):**
   - It writes only to its run directory, atomically.
   - It retries transient failures within a fixed budget.
-  - On resume it refuses changed inputs, tampered artifacts, forged verdicts and a swapped verifier.
+  - Check-spec stage files must stay under the spec's directory, and recorded artifacts must be plain files in the run directory.
+  - On resume it refuses changed inputs, tampered artifacts or artifact paths, forged verdicts, evidence bound to another Lean source, check spec or composition, and a swapped verifier.
   - A failing verdict is final.
 
 ## Documentation
