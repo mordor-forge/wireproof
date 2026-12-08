@@ -166,7 +166,14 @@ pub fn grade_metric(exp: &MetricExpectation, observed: Option<&ObservedValue>) -
             .abs_tol
             .unwrap_or(0.0)
             .max(exp.rel_tol.unwrap_or(0.0) * expected.abs());
-        if !le(abs, allowed) {
+        if !allowed.is_finite() {
+            // `rel_tol * |expected|` overflowed: an infinite tolerance would
+            // accept any value, so the check fails closed.
+            failures.push(format!(
+                "tolerance overflows: rel_tol {} * |{expected}| is not finite",
+                exp.rel_tol.unwrap_or(0.0)
+            ));
+        } else if !le(abs, allowed) {
             failures.push(format!(
                 "|{obs} - {expected}| = {abs:e} exceeds tolerance {allowed:e}"
             ));
@@ -252,6 +259,20 @@ mod tests {
         };
         assert!(grade_metric(&bounded, Some(&ObservedValue::Finite(1.0))).passed);
         assert!(!grade_metric(&bounded, Some(&ObservedValue::Finite(1.0 + 1e-12))).passed);
+    }
+
+    #[test]
+    fn overflowing_tolerances_fail_closed() {
+        // rel_tol * |expected| overflows to +inf: no finite error may pass.
+        let e = near("r", 1e308, 10.0);
+        for obs in [0.0, -1e308, 1e308] {
+            let r = grade_metric(&e, Some(&ObservedValue::Finite(obs)));
+            assert!(!r.passed, "{obs} passed: {}", r.reason);
+            assert!(r.reason.contains("tolerance overflows"), "{}", r.reason);
+        }
+        // Large but finite tolerances still work.
+        let e = near("r", 1e300, 0.5);
+        assert!(grade_metric(&e, Some(&ObservedValue::Finite(1.2e300))).passed);
     }
 
     #[test]
