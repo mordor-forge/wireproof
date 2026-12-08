@@ -53,17 +53,18 @@ From the repository root:
 ```sh
 W="cargo run -q -p wireproof-cli --"
 E=examples/thermal_beam
+T=$(mktemp -d)                                    # scratch output
 
 $W validate     $E/registry/compositions/beam_flexure.json
 $W mutate       $E/registry/compositions/beam_flexure.json \
                 --with $E/registry/compositions/thermal_expansion.json \
                 --op $E/registry/mutations/thermal_stiffened_beam.json \
-                --out /tmp/child.json --diff-out /tmp/diff.json
-$W emit-lean    /tmp/child.json --out /tmp/child.lean --manifest /tmp/lock.json
+                --out $T/child.json --diff-out $T/diff.json
+$W emit-lean    $T/child.json --out $T/child.lean --manifest $T/lock.json
 $W verify       $E/registry/compositions/thermal_stiffened_beam.json \
                 --lean-file $E/coupled_beam.lean --mock-pass   # or drop --mock-pass with Lean 4 on PATH
 $W test-numeric $E/check_spec.json --composition $E/registry/compositions/thermal_stiffened_beam.json
-$W draw         /tmp/child.json --diff /tmp/diff.json --out /tmp/child.svg
+$W draw         $T/child.json --diff $T/diff.json --out $T/child.svg
 $W bench-faults $E/registry/compositions/thermal_stiffened_beam.json
 $W rank-connections $E/registry --top 5 \
                 --certified beam_rigidity --certified tip_deflection --certified thermal_expansion
