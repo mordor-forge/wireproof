@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -39,15 +39,21 @@ pub fn pretty_json<T: Serialize + ?Sized>(value: &T) -> Result<String, CliError>
     Ok(s)
 }
 
+/// Directory containing `path`: `.` for a bare file name, whose
+/// [`Path::parent`] is the empty path (which no filesystem call accepts).
+pub fn parent_dir(path: &Path) -> &Path {
+    match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    }
+}
+
 /// Writes `bytes` to `path` atomically: temp file in the same directory,
 /// fsync, rename. A crash leaves either the old or the new file, never a mix.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
     let io = |e: std::io::Error| CliError::Io(format!("{}: {e}", path.display()));
-    let dir = match path.parent() {
-        Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
-        _ => PathBuf::from("."),
-    };
-    fs::create_dir_all(&dir).map_err(io)?;
+    let dir = parent_dir(path);
+    fs::create_dir_all(dir).map_err(io)?;
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -62,7 +68,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
         let _ = fs::remove_file(&tmp);
         io(e)
     })?;
-    if let Ok(d) = fs::File::open(&dir) {
+    if let Ok(d) = fs::File::open(dir) {
         let _ = d.sync_all();
     }
     Ok(())

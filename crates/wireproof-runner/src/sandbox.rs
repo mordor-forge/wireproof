@@ -99,6 +99,12 @@ fn stage(
     base_dir: &Path,
     sandbox: &Path,
 ) -> Result<BTreeMap<String, String>, RunnerError> {
+    // `Path::new("x.json").parent()` is the empty path: the current directory.
+    let base_dir = if base_dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        base_dir
+    };
     let base = base_dir.canonicalize().map_err(|e| RunnerError::Stage {
         path: base_dir.display().to_string(),
         reason: e.to_string(),
@@ -478,6 +484,14 @@ mod tests {
             SubprocessRunner::default().run(&s, base.path()),
             Err(RunnerError::InvalidSpec(_))
         ));
+    }
+
+    #[test]
+    fn empty_base_dir_is_the_current_directory() {
+        let r = SubprocessRunner::default()
+            .run(&sh(r#"echo '{"metrics": {"ratio": 1.0}}'"#), Path::new(""))
+            .unwrap();
+        assert!(r.receipt.passed, "{:?}", r.receipt);
     }
 
     #[test]

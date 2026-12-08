@@ -23,7 +23,7 @@ use wireproof_lean::{
 use wireproof_llm::{LlmClient, OpenAiCompatClient};
 use wireproof_runner::{NumericCheckSpec, NumericRunner, SAFE_PATH, SubprocessRunner};
 
-use crate::io::{pretty_json, read_json, write_atomic, write_json};
+use crate::io::{parent_dir, pretty_json, read_json, write_atomic, write_json};
 use crate::pipeline::{RunOptions, RunStatus, Services, Stage, run_workflow};
 use crate::workflow::Workflow;
 use crate::{CliError, Outcome};
@@ -497,7 +497,7 @@ pub fn test_numeric(
             )));
         }
     }
-    let base = spec_path.parent().unwrap_or(Path::new("."));
+    let base = parent_dir(spec_path);
     let run = SubprocessRunner::default()
         .run(&spec, base)
         .map_err(|e| CliError::Usage(e.to_string()))?;
@@ -629,11 +629,7 @@ pub struct RunArgs {
 /// `wireproof run <workflow.toml> [--resume] [--mock-lean]`
 pub fn run(args: &RunArgs, out: &mut dyn Write, log: &mut dyn Write) -> Outcome {
     let wf = Workflow::load(&args.workflow)?;
-    let base = args
-        .workflow
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let base = parent_dir(&args.workflow);
     let run_dir = args
         .run_dir
         .clone()
@@ -659,7 +655,7 @@ pub fn run(args: &RunArgs, out: &mut dyn Write, log: &mut dyn Write) -> Outcome 
             wf.lean
                 .project_dir
                 .as_ref()
-                .map(|d| crate::workflow::resolve(&base, d)),
+                .map(|d| crate::workflow::resolve(base, d)),
         );
         v.timeout = Duration::from_secs(wf.lean.timeout_secs);
         subprocess = v;

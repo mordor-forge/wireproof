@@ -36,7 +36,7 @@ use wireproof_llm::LlmClient;
 use wireproof_runner::{NumericCheckSpec, NumericRunner, RunnerError};
 
 use crate::CliError;
-use crate::io::{file_digest, pretty_json, read_bytes, read_json, write_atomic};
+use crate::io::{file_digest, parent_dir, pretty_json, read_bytes, read_json, write_atomic};
 use crate::workflow::{Workflow, resolve};
 
 /// State file name inside the run directory.
@@ -334,10 +334,7 @@ pub fn run_workflow(
     log: &mut dyn Write,
 ) -> Result<RunState, PipelineError> {
     let workflow = Workflow::load(workflow_path)?;
-    let base_dir = workflow_path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let base_dir = parent_dir(workflow_path).to_path_buf();
     let inputs = input_digests(&workflow, workflow_path, &base_dir)?;
     let config = RunConfig {
         lean_verifier: services.verifier_label.clone(),
@@ -490,7 +487,7 @@ fn input_digests(
     if let Some(numeric) = &workflow.numeric {
         let spec_path = resolve(base, &numeric.spec);
         let spec: NumericCheckSpec = read_json(&spec_path)?;
-        let spec_dir = spec_path.parent().unwrap_or(Path::new("."));
+        let spec_dir = parent_dir(&spec_path);
         let prefix = Path::new(&numeric.spec)
             .parent()
             .map(|p| p.to_string_lossy().into_owned())
@@ -961,7 +958,7 @@ impl Ctx<'_, '_> {
             );
             return Err(StepError::Final(summary));
         }
-        let spec_dir = spec_path.parent().unwrap_or(Path::new("."));
+        let spec_dir = parent_dir(&spec_path);
         let run = self
             .services
             .runner

@@ -345,6 +345,47 @@ fn host_secrets_never_reach_a_numeric_check() {
     assert!(!fs::read_to_string(&receipt).unwrap().contains(canary));
 }
 
+/// `wireproof test-numeric check_spec.json` / `run workflow.toml` from inside
+/// the example directory: a bare file name has an empty parent directory.
+#[test]
+fn bare_file_names_resolve_against_the_current_directory() {
+    let sb = Sandbox::new();
+    let child: Value = serde_json::from_str(&fs::read_to_string(sb.p(CHILD)).unwrap()).unwrap();
+    let digest = serde_json::from_value::<Composition>(child)
+        .unwrap()
+        .content_digest();
+    let spec = serde_json::json!({
+        "id": "bare",
+        "composition_digest": digest,
+        "command": ["sh", "-c",
+            "test -f check_beam.py && echo '{\"metrics\": {\"staged\": 1}}'"],
+        "expectations": [{"metric": "staged", "min_bound": 1, "max_bound": 1}],
+        "stage_files": ["check_beam.py"]
+    });
+    fs::write(sb.p("bare_spec.json"), spec.to_string()).unwrap();
+    let workflow = fs::read_to_string(sb.p("workflow.toml"))
+        .unwrap()
+        .replace("spec = \"check_spec.json\"", "spec = \"bare_spec.json\"");
+    assert!(workflow.contains("bare_spec.json"));
+    fs::write(sb.p("bare.toml"), workflow).unwrap();
+
+    let in_example = |args: &[&str]| {
+        let out = bin().args(args).current_dir(&sb.ex).output().unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.status.code(), Some(0), "wireproof {args:?}\n{text}");
+        text
+    };
+    let text = in_example(&["test-numeric", "bare_spec.json", "--composition", CHILD]);
+    assert!(text.starts_with("PASSED"), "{text}");
+    let run_dir = sb.out("bare_run");
+    let text = in_example(&["run", "bare.toml", "--mock-lean", "--run-dir", &run_dir]);
+    assert!(text.contains("COMPLETED"), "{text}");
+}
+
 #[test]
 fn run_pauses_resumes_and_refuses_to_overwrite() {
     let sb = Sandbox::new();
