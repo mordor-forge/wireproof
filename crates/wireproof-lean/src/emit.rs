@@ -17,6 +17,7 @@ use std::fmt::Write as _;
 use wireproof_core::domain::lean_literal;
 use wireproof_core::graph::{Composition, LawMap, Port, is_lean_ident};
 
+use crate::lexer::{TokenKind, lex};
 use crate::statement_lock::{BANNED_TOKENS, LockViolation, StatementLockManifest, build_manifest};
 
 /// Default tactic for claims without `proof_lean`.
@@ -178,11 +179,30 @@ fn output_exprs(map: &LawMap) -> Vec<(String, String)> {
         .collect()
 }
 
-fn binders(ports: &[Port]) -> String {
+fn binders_for_expr(ports: &[Port], expr: &str) -> String {
     if ports.is_empty() {
         return String::new();
     }
-    let names: Vec<&str> = ports.iter().map(|p| p.symbol.as_str()).collect();
+    let used: Option<BTreeSet<String>> = lex(expr).ok().map(|toks| {
+        toks.into_iter()
+            .filter(|t| t.kind == TokenKind::Ident)
+            .map(|t| t.text)
+            .collect()
+    });
+    let all_syms: BTreeSet<&str> = ports.iter().map(|p| p.symbol.as_str()).collect();
+    let names: Vec<String> = ports
+        .iter()
+        .map(|p| {
+            let sym = p.symbol.as_str();
+            let is_unused = used.as_ref().is_some_and(|u| !u.contains(sym));
+            if is_unused && !sym.starts_with('_') && !all_syms.contains(format!("_{sym}").as_str())
+            {
+                format!("_{sym}")
+            } else {
+                sym.to_string()
+            }
+        })
+        .collect();
     format!(" ({} : Rat)", names.join(" "))
 }
 
@@ -291,7 +311,7 @@ pub fn emit_lean(comp: &Composition) -> Result<EmittedLean, EmitError> {
                 "def {}.{}{} : Rat :=\n  {expr}",
                 sanitize(&map.id),
                 sanitize(&out),
-                binders(&map.inputs)
+                binders_for_expr(&map.inputs, &expr)
             );
             ctx.defined.insert((map.id.clone(), out));
         }
@@ -309,9 +329,10 @@ pub fn emit_lean(comp: &Composition) -> Result<EmittedLean, EmitError> {
                     doc(&port.name),
                     doc(&port.domain.to_string())
                 );
+                let param = if pred == "True" { "_x" } else { "x" };
                 let _ = writeln!(
                     s,
-                    "def {}.{}_dom (x : Rat) : Prop :=\n  {pred}",
+                    "def {}.{}_dom ({param} : Rat) : Prop :=\n  {pred}",
                     sanitize(&map.id),
                     sanitize(&port.name)
                 );
@@ -482,6 +503,7 @@ pub(crate) mod tests {
             equation: expr.into(),
             lean_expr: Some(expr.into()),
             provenance: None,
+            domain_tag: None,
         }
     }
 
@@ -664,6 +686,35 @@ pub(crate) mod tests {
                 "claim id `{id}` was emitted"
             );
         }
+    }
+
+    #[test]
+    fn unused_binders_are_prefixed_without_changing_arity() {
+        let mut comp = beam();
+        let m = comp.maps.get_mut("beam_rigidity").unwrap();
+        m.outputs
+            .push(port("E_only", Dimension::pressure(), DomainBound::Real));
+        m.lean_expr = Some("D := E * I; E_only := E".into());
+        let out = emit_lean(&comp).unwrap();
+        assert!(
+            out.source
+                .contains("def beam_rigidity.D (E I : Rat) : Rat :=\n  E * I"),
+            "{}",
+            out.source
+        );
+        assert!(
+            out.source
+                .contains("def beam_rigidity.E_only (E _I : Rat) : Rat :=\n  E"),
+            "{}",
+            out.source
+        );
+        assert!(
+            out.source
+                .contains("def beam_rigidity.E_only_dom (_x : Rat) : Prop :=\n  True"),
+            "{}",
+            out.source
+        );
+        verify_statement_lock(&out.manifest, &out.source).unwrap();
     }
 
     #[test]

@@ -54,8 +54,13 @@ pub enum LeanError {
     #[error("Lean timed out after {0:?}")]
     Timeout(Duration),
     /// Lean produced more output than allowed.
-    #[error("Lean output exceeded {0} bytes")]
-    OutputLimit(usize),
+    #[error("Lean output exceeded {limit} bytes{detail}")]
+    OutputLimit {
+        /// Configured byte cap.
+        limit: usize,
+        /// Optional summary of the first captured error diagnostic(s).
+        detail: String,
+    },
     /// Scratch-file I/O failed.
     #[error("I/O error: {0}")]
     Io(String),
@@ -356,7 +361,12 @@ impl LeanVerifier for SubprocessLeanVerifier {
             return Err(LeanError::Timeout(self.timeout));
         }
         if out.stdout_truncated || out.stderr_truncated {
-            return Err(LeanError::OutputLimit(self.max_output_bytes));
+            let text = format!("{}\n{}", out.stdout_text(), out.stderr_text());
+            let detail = summarize_truncated_errors(&text);
+            return Err(LeanError::OutputLimit {
+                limit: self.max_output_bytes,
+                detail,
+            });
         }
         let text = format!("{}\n{}", out.stdout_text(), out.stderr_text());
         let mut diagnostics = parse_diagnostics(&text);
@@ -378,6 +388,32 @@ impl LeanVerifier for SubprocessLeanVerifier {
             },
             start.elapsed(),
         ))
+    }
+}
+
+/// Summarizes up to the first 5 error diagnostics captured before the output
+/// cap truncated Lean's stdout/stderr, so verbose tactic failures stay actionable.
+fn summarize_truncated_errors(text: &str) -> String {
+    let errors: Vec<String> = parse_diagnostics(text)
+        .into_iter()
+        .filter(|d| d.severity == DiagnosticSeverity::Error)
+        .take(5)
+        .map(|d| {
+            let first: String = d
+                .message
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(120)
+                .collect();
+            format!("{}:{}: {first}", d.line, d.column)
+        })
+        .collect();
+    if errors.is_empty() {
+        String::new()
+    } else {
+        format!(" (first error(s): {})", errors.join("; "))
     }
 }
 
@@ -627,6 +663,18 @@ mod tests {
         assert!(!c1.passed);
         assert_eq!(c1.diagnostics[0].line, 3);
         assert!(v.verify(SRC, &m).unwrap().passed);
+    }
+
+    #[test]
+    fn truncated_output_summary_extracts_first_errors() {
+        let noisy = "WireproofCandidate.lean:12:4: warning: unused variable\n\
+                     WireproofCandidate.lean:45:2: error: `grind` failed\n[grind] huge dump\n\
+                     WireproofCandidate.lean:99:2: error: unsolved goals\n";
+        let detail = summarize_truncated_errors(noisy);
+        assert!(detail.contains("45:2: `grind` failed"), "{detail}");
+        assert!(detail.contains("99:2: unsolved goals"), "{detail}");
+        assert!(!detail.contains("unused variable"), "{detail}");
+        assert_eq!(summarize_truncated_errors("no diagnostics here"), "");
     }
 
     #[test]

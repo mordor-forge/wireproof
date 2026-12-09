@@ -589,8 +589,10 @@ fn parse(tokens: &[Token]) -> Vec<Command> {
                     None if ns.is_empty() => local.to_string(),
                     None => format!("{}.{local}", ns.join(".")),
                 };
-                // Top-level `:=` after the name.
+                // Top-level `:=` after the name, skipping `:=` owned by
+                // unparenthesized `let` bindings inside the theorem statement.
                 let mut depth = 0usize;
+                let mut pending_let_assigns = 0usize;
                 let mut assign = None;
                 for (j, t) in tokens.iter().enumerate().take(end).skip(k + 2) {
                     let s = t.text.as_str();
@@ -598,9 +600,15 @@ fn parse(tokens: &[Token]) -> Vec<Command> {
                         depth += 1;
                     } else if t.kind == TokenKind::Symbol && CLOSERS.contains(&s) {
                         depth = depth.saturating_sub(1);
+                    } else if depth == 0 && t.kind == TokenKind::Ident && s == "let" {
+                        pending_let_assigns += 1;
                     } else if depth == 0 && t.kind == TokenKind::Symbol && s == ":=" {
-                        assign = Some(j);
-                        break;
+                        if pending_let_assigns > 0 {
+                            pending_let_assigns -= 1;
+                        } else {
+                            assign = Some(j);
+                            break;
+                        }
                     }
                 }
                 let header_end = assign.unwrap_or(end);
@@ -1202,6 +1210,38 @@ end Wireproof.Demo
             violations(&dup)
                 .iter()
                 .any(|v| matches!(v, Violation::DuplicateTheorem { .. }))
+        );
+    }
+
+    #[test]
+    fn unparenthesized_let_in_theorem_statement_is_lockable() {
+        let src = r#"namespace Wireproof.LetDemo
+theorem let_stmt :
+    ∀ (x : Rat),
+    let y := x + 1
+    let z := let w := y + 1; w + 1
+    x < z := by
+  intro x
+  grind
+end Wireproof.LetDemo
+"#;
+        let m = build_manifest(src, "let_demo", "00").unwrap();
+        verify_statement_lock(&m, src).unwrap();
+        // Changing a `let` binding inside the statement still breaks the lock.
+        let tampered = src.replace("let y := x + 1", "let y := x + 2");
+        let v = verify_statement_lock(&m, &tampered).unwrap_err().violations;
+        assert!(
+            v.iter()
+                .any(|v| matches!(v, Violation::StatementChanged { .. })),
+            "{v:?}"
+        );
+        // A term proof starting with `:= let ...` is still rejected as non-tactic.
+        let term_let = src.replace(":= by\n  intro x\n  grind", ":= let p := by grind; p");
+        let v = verify_statement_lock(&m, &term_let).unwrap_err().violations;
+        assert!(
+            v.iter()
+                .any(|v| matches!(v, Violation::NonTacticProof { .. })),
+            "{v:?}"
         );
     }
 
