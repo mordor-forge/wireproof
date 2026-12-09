@@ -16,7 +16,10 @@ use wireproof_core::mutation::{
 };
 use wireproof_core::receipts::{DiagnosticSeverity, ProofCertificate};
 use wireproof_core::registry::Registry;
-use wireproof_core::{rank_connections as rank, render_svg, run_fault_benchmark};
+use wireproof_core::{
+    RankOptions, rank_connections_with_options as rank_with_options, render_svg,
+    run_fault_benchmark,
+};
 use wireproof_lean::{
     LeanError, LeanVerifier, MockLeanVerifier, SubprocessLeanVerifier, emit_lean as emit,
 };
@@ -104,9 +107,21 @@ fn probe(argv: &[&str], path: Option<&str>) -> ToolStatus {
     }
 }
 
+/// Resolves the Lean binary from `--lean` or `WIREPROOF_LEAN_BIN`.
+pub(crate) fn resolve_lean_bin(flag: Option<&str>) -> Option<String> {
+    flag.filter(|s| !s.is_empty())
+        .map(String::from)
+        .or_else(|| {
+            std::env::var("WIREPROOF_LEAN_BIN")
+                .ok()
+                .filter(|s| !s.is_empty())
+        })
+}
+
 /// `wireproof doctor [--json]` (informational; always exits 0).
 pub fn doctor(json: bool, lean: Option<&str>, out: &mut dyn Write) -> Outcome {
-    let lean_bin = lean.unwrap_or("lean");
+    let resolved = resolve_lean_bin(lean);
+    let lean_bin = resolved.as_deref().unwrap_or("lean");
     let lean_status =
         match SubprocessLeanVerifier::with_command(vec![lean_bin.into()], None).probe_version() {
             Ok(v) => ToolStatus {
@@ -187,11 +202,12 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
-/// `wireproof rank-connections <registry_dir> [--top N] [--json]`
+/// `wireproof rank-connections <registry_dir> [--top N] [--cross-domain-only] [--json]`
 pub fn rank_connections(
     dir: &Path,
     top: Option<usize>,
     certified_ids: &[String],
+    cross_domain_only: bool,
     json: bool,
     out: &mut dyn Write,
 ) -> Outcome {
@@ -214,6 +230,11 @@ pub fn rank_connections(
         let comps = reg
             .list::<Composition>()
             .map_err(|e| CliError::Io(e.to_string()))?;
+        for (_, comp) in &comps {
+            for m in comp.maps.values() {
+                maps.entry(m.id.clone()).or_insert_with(|| m.clone());
+            }
+        }
         for (_, cert) in reg
             .list::<ProofCertificate>()
             .map_err(|e| CliError::Io(e.to_string()))?
@@ -241,7 +262,14 @@ pub fn rank_connections(
         }
     }
     let list: Vec<LawMap> = maps.into_values().collect();
-    let report = rank(&list, &certified, top);
+    let report = rank_with_options(
+        &list,
+        &certified,
+        &RankOptions {
+            top,
+            cross_domain_only,
+        },
+    );
     if json {
         json_out(out, &report)?;
         return Ok(true);
@@ -260,10 +288,14 @@ pub fn rank_connections(
         ),
     )?;
     for (i, c) in report.ranked.iter().enumerate() {
+        let domains = match (&c.src_domain, &c.dst_domain) {
+            (Some(a), Some(b)) => format!("  ({a} -> {b})"),
+            _ => String::new(),
+        };
         w(
             out,
             format!(
-                "{:>3}. {:.2}  {}.{} -> {}.{}  [{}]  {:?}",
+                "{:>3}. {:.2}  {}.{} -> {}.{}  [{}]  {:?}{domains}",
                 i + 1,
                 c.score,
                 c.src_map,
@@ -428,7 +460,8 @@ pub fn verify(args: &VerifyArgs, out: &mut dyn Write) -> Outcome {
     let verifier: Box<dyn LeanVerifier> = if args.mock_pass {
         Box::new(MockLeanVerifier::always_pass())
     } else {
-        let mut v = match (&args.lake_project, &args.lean) {
+        let resolved_lean = resolve_lean_bin(args.lean.as_deref());
+        let mut v = match (&args.lake_project, &resolved_lean) {
             (Some(dir), _) => SubprocessLeanVerifier::lake(dir),
             (None, Some(bin)) => SubprocessLeanVerifier::with_command(vec![bin.clone()], None),
             (None, None) => SubprocessLeanVerifier::lean(),
@@ -650,11 +683,15 @@ pub fn run(args: &RunArgs, out: &mut dyn Write, log: &mut dyn Write) -> Outcome 
     } else {
         let mut command = wf.lean.command.clone();
         if let Some(bin) = &args.lean {
-            // Override the program; keep `lake env` style prefixes otherwise.
+            // Explicit `--lean` overrides the program.
             if command.len() == 1 {
                 command[0] = bin.clone();
             } else {
                 command = vec![bin.clone()];
+            }
+        } else if command.len() == 1 && command[0] == "lean" {
+            if let Some(bin) = resolve_lean_bin(None) {
+                command[0] = bin;
             }
         }
         let label = format!("subprocess:{}", command.join(" "));

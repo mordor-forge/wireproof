@@ -23,6 +23,12 @@ pub struct ConnectionCandidate {
     pub dst_map: String,
     /// Consumer input port.
     pub dst_port: String,
+    /// Producer domain tag, when declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub src_domain: Option<String>,
+    /// Consumer domain tag, when declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dst_domain: Option<String>,
     /// Shared dimension (display form).
     pub dimension: String,
     /// Domain classification of the connection.
@@ -81,12 +87,45 @@ pub struct CompatibilityReport {
     pub closure: ProofReuseClosure,
 }
 
+/// Options controlling [`rank_connections_with_options`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RankOptions {
+    /// Keep only the best `N` candidates in `ranked`.
+    pub top: Option<usize>,
+    /// Keep only pairs whose producer and consumer declare distinct non-empty
+    /// `domain_tag` labels.
+    pub cross_domain_only: bool,
+}
+
+fn is_cross_domain(src: &LawMap, dst: &LawMap) -> bool {
+    match (src.domain_tag.as_deref(), dst.domain_tag.as_deref()) {
+        (Some(a), Some(b)) => !a.is_empty() && !b.is_empty() && a != b,
+        _ => false,
+    }
+}
+
 /// Ranks candidate connections among `maps`. `certified` holds the ids of maps
 /// with a passing proof certificate; `top` truncates `ranked`.
 pub fn rank_connections(
     maps: &[LawMap],
     certified: &BTreeSet<String>,
     top: Option<usize>,
+) -> CompatibilityReport {
+    rank_connections_with_options(
+        maps,
+        certified,
+        &RankOptions {
+            top,
+            cross_domain_only: false,
+        },
+    )
+}
+
+/// Ranks candidate connections among `maps` using `options`.
+pub fn rank_connections_with_options(
+    maps: &[LawMap],
+    certified: &BTreeSet<String>,
+    options: &RankOptions,
 ) -> CompatibilityReport {
     let mut by_id: BTreeMap<&str, &LawMap> = BTreeMap::new();
     for m in maps {
@@ -104,6 +143,9 @@ pub fn rank_connections(
         for out in &src.outputs {
             for (dst_id, dst) in &by_id {
                 if src_id == dst_id {
+                    continue;
+                }
+                if options.cross_domain_only && !is_cross_domain(src, dst) {
                     continue;
                 }
                 for inp in &dst.inputs {
@@ -167,7 +209,7 @@ pub fn rank_connections(
     } else {
         1.0 - feasible_checked as f64 / total as f64
     };
-    if let Some(n) = top {
+    if let Some(n) = options.top {
         feasible.truncate(n);
     }
     CompatibilityReport {
@@ -211,11 +253,18 @@ fn score(
         s += 0.05;
         rationale.push("matching unit label".to_string());
     }
+    if is_cross_domain(src, dst) {
+        if let (Some(a), Some(b)) = (&src.domain_tag, &dst.domain_tag) {
+            rationale.push(format!("cross-domain: {a} -> {b}"));
+        }
+    }
     ConnectionCandidate {
         src_map: src.id.clone(),
         src_port: out.name.clone(),
         dst_map: dst.id.clone(),
         dst_port: inp.name.clone(),
+        src_domain: src.domain_tag.clone(),
+        dst_domain: dst.domain_tag.clone(),
         dimension: out.dimension.to_string(),
         compat,
         score: (s * 1000.0).round() / 1000.0,
@@ -589,6 +638,41 @@ mod tests {
         assert!(parse_assumption("k * eps > -1").is_none());
         assert!(parse_assumption("small deflection").is_none());
         assert!(parse_assumption("5 < x < 1").is_none());
+    }
+
+    #[test]
+    fn cross_domain_filter_keeps_distinct_tagged_bridges_and_exact_counts() {
+        let mut maps = registry();
+        maps[0].domain_tag = Some("thermal".into());
+        maps[1].domain_tag = Some("thermal".into());
+        maps[2].domain_tag = Some("structural".into());
+        maps[3].domain_tag = Some("structural".into());
+        let r = rank_connections_with_options(
+            &maps,
+            &BTreeSet::new(),
+            &RankOptions {
+                top: None,
+                cross_domain_only: true,
+            },
+        );
+        assert_eq!(
+            r.dimension_pruned + r.domain_pruned + r.assumption_pruned + r.feasible_checked,
+            r.total_untyped_pairs
+        );
+        let got: BTreeSet<String> = r.ranked.iter().map(ConnectionCandidate::describe).collect();
+        let want: BTreeSet<String> = [
+            "stiffening.D_eff -> deflection.D",
+            "rigidity.D -> stiffening.D0",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(got, want);
+        assert!(
+            r.ranked
+                .iter()
+                .all(|c| c.src_domain.is_some() && c.src_domain != c.dst_domain)
+        );
     }
 
     #[test]

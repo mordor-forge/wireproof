@@ -107,6 +107,9 @@ enum Command {
         /// Treat these map ids as certified (in addition to registry certificates).
         #[arg(long = "certified")]
         certified: Vec<String>,
+        /// Keep only pairs whose producer and consumer declare distinct `domain_tag` labels.
+        #[arg(long)]
+        cross_domain_only: bool,
         /// Machine-readable output.
         #[arg(long)]
         json: bool,
@@ -283,8 +286,16 @@ fn main() -> ExitCode {
             registry_dir,
             top,
             certified,
+            cross_domain_only,
             json,
-        } => commands::rank_connections(&registry_dir, top, &certified, json, &mut out),
+        } => commands::rank_connections(
+            &registry_dir,
+            top,
+            &certified,
+            cross_domain_only,
+            json,
+            &mut out,
+        ),
         Command::Mutate {
             parent,
             op,

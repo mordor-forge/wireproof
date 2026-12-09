@@ -15,7 +15,7 @@ use wireproof_lean::{
 };
 
 use super::extract::LlmArgs;
-use super::{json_out, w};
+use super::{json_out, resolve_lean_bin, w};
 use crate::io::{read_json, read_text, write_atomic, write_json};
 use crate::{CliError, Outcome};
 
@@ -120,7 +120,8 @@ pub fn repair(args: &RepairArgs, out: &mut dyn Write) -> Outcome {
         );
         &mock
     } else {
-        let mut v = match (&args.lake_project, &args.lean) {
+        let resolved_lean = resolve_lean_bin(args.lean.as_deref());
+        let mut v = match (&args.lake_project, &resolved_lean) {
             (Some(dir), _) => SubprocessLeanVerifier::lake(dir),
             (None, Some(bin)) => SubprocessLeanVerifier::with_command(vec![bin.clone()], None),
             (None, None) => SubprocessLeanVerifier::lean(),

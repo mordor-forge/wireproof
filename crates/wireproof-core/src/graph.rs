@@ -89,6 +89,10 @@ pub struct LawMap {
     /// Provenance of the law.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance: Option<SourceRef>,
+    /// Optional domain label (e.g. `cell_biology`, `distributed_systems`)
+    /// used to highlight or filter cross-domain bridges in `rank-connections`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain_tag: Option<String>,
 }
 
 impl LawMap {
@@ -955,6 +959,7 @@ pub(crate) mod tests {
             equation: String::new(),
             lean_expr: None,
             provenance: None,
+            domain_tag: None,
         }
     }
 
