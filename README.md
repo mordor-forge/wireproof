@@ -98,6 +98,6 @@ Exit codes: `0` passed, `1` failing verdict, `2` usage or I/O error. The worked 
 
 - User & authoring guide (schemas, Lean 4 `Rat` proofs, cross-domain discovery): [docs/GUIDE.md](docs/GUIDE.md)
 - Companion agent skill: [skills/wireproof/SKILL.md](skills/wireproof/SKILL.md)
-- Worked examples: [examples/thermal_beam](examples/thermal_beam/README.md) · [examples/pdelta_retry_bridge](examples/pdelta_retry_bridge/README.md)
+- Worked examples: [examples/thermal_beam](examples/thermal_beam/README.md) · [examples/pdelta_retry_bridge](examples/pdelta_retry_bridge/README.md) · [examples/bio_proofreading_bprg](examples/bio_proofreading_bprg/README.md)
 - Engineering specification & acceptance criteria: [docs/SPEC.md](docs/SPEC.md)
 - Agent working rules: [AGENTS.md](AGENTS.md)

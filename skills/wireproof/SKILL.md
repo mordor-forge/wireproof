@@ -7,7 +7,7 @@ description: Build, validate, mutate, formally verify (Lean 4), and numerically 
 
 Use `wireproof` to turn typed domain laws into dimensionally checked compositions with statement-locked Lean 4 proofs and sandboxed numerical verification.
 
-For full JSON schemas, `MutationOp` variants, `workflow.toml` syntax, and troubleshooting, read `docs/GUIDE.md` in the `wireproof` repository (and inspect `examples/thermal_beam/` or `examples/pdelta_retry_bridge/` as live templates).
+For full JSON schemas, `MutationOp` variants, `workflow.toml` syntax, and troubleshooting, read `docs/GUIDE.md` in the `wireproof` repository (and inspect `examples/thermal_beam/`, `examples/pdelta_retry_bridge/`, or `examples/bio_proofreading_bprg/` as live templates).
 
 ## Steps
 
@@ -24,7 +24,7 @@ For full JSON schemas, `MutationOp` variants, `workflow.toml` syntax, and troubl
    - **Done when:** every parent reports `VALID` with `0 error(s)`.
 
 3. **Discover cross-domain bridges (when composing across registries)**
-   - Run `wireproof rank-connections <registry_dir> --top 10` on a content-addressed registry directory (`index.jsonl` + `objects/`, e.g. from `extract --registry`, `register`, `wireproof run` or `wireproof init`). Run `wireproof register <registry_dir> --verify` first if the registry came from elsewhere.
+   - Run `wireproof rank-connections <registry_dir> --top 10` (or add `--cross-domain-only` when maps carry `domain_tag`) on a content-addressed registry directory (`index.jsonl` + `objects/`, e.g. from `extract --registry`, `register`, `wireproof run` or `wireproof init`; `rank-connections` automatically unpacks maps from registered compositions too). Run `wireproof register <registry_dir> --verify` first if the registry came from elsewhere.
    - Prefer `GuaranteedSubset` edges for proof reuse; for `PartialOverlap { guard_required }`, add the required domain narrowing or assumption guard in the mutation plan.
    - **Done when:** every candidate cross-domain wire has a verified dimensional match and admissible domain classification.
 

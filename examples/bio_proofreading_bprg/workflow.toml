@@ -1,0 +1,19 @@
+name = "bio_proofreading_bprg"
+
+[composition]
+parents = [
+  "parents/bio_proofreading_renewal.json",
+  "parents/cs_execution_reset.json",
+]
+mutation = "mutation.json"
+
+[lean]
+source = "bprg_bridge.lean"
+command = ["lean"]
+timeout_secs = 180
+
+[numeric]
+spec = "check_spec.json"
+
+[supervisor]
+max_transient_retries = 2

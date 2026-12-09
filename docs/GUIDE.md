@@ -107,7 +107,8 @@ A `Composition` bundles `nodes`, a `maps` dictionary keyed by `map_id`, `wires`,
       ],
       "assumptions": [{ "id": "a_pos", "expression": "a > 0", "description": "Positive gain" }],
       "equation": "y = a * x",
-      "lean_expr": "a * x"
+      "lean_expr": "a * x",
+      "domain_tag": "mechanics"
     }
   },
   "wires": [],
@@ -237,7 +238,7 @@ wireproof repair child.json --lean-file proofs.lean --out repaired.lean --trace-
    - `wireproof run workflow.toml` stores certified runs in `<run_dir>/registry`.
 
    Check integrity at any time with `wireproof register <reg> --verify` (exit 1 on a corrupt or tampered blob).
-2. Run `wireproof rank-connections <registry_dir> --top 10` to enumerate all directed `(src.out -> dst.in)` port pairs, prune incompatible SI dimensions and disjoint domains, and inspect:
+2. Run `wireproof rank-connections <registry_dir> --top 10` (add `--cross-domain-only` when maps declare `domain_tag`) to enumerate directed `(src.out -> dst.in)` port pairs across both standalone `LawMap`s and `LawMap`s embedded in registered `Composition`s, prune incompatible SI dimensions and disjoint domains, and inspect:
    - `GuaranteedSubset` bridges (directly composable with proof reuse);
    - `PartialOverlap { guard_required }` bridges (composable once an explicit guard or narrower domain assumption is added).
 3. Author a `MutationPlan` wiring the discovered bridge, verify with `wireproof mutate` + `bench-faults`, emit and prove claims in Lean 4, and cross-check with a sandboxed numerical solver.
@@ -271,7 +272,7 @@ wireproof extract paper.pdf --base-url http://127.0.0.1:8080/v1 --model local \
   - The model's raw reply is pinned by `response_sha256`.
 - **Exit codes:** `0` with at least one accepted map, `1` when the model answered but nothing passed, `2` on usage, I/O or endpoint errors.
 
-See complete worked examples in [examples/thermal_beam](../examples/thermal_beam/README.md) and [examples/pdelta_retry_bridge](../examples/pdelta_retry_bridge/README.md).
+See complete worked examples in [examples/thermal_beam](../examples/thermal_beam/README.md), [examples/pdelta_retry_bridge](../examples/pdelta_retry_bridge/README.md), and [examples/bio_proofreading_bprg](../examples/bio_proofreading_bprg/README.md).
 
 ---
 

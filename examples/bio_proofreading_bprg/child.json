@@ -1,0 +1,1857 @@
+{
+  "id": "bprg_proofreading_bridge",
+  "name": "BPRG: Bio-Proofreading Renewal Governor coupled to Queueing P-Delta Stability",
+  "nodes": [
+    {
+      "instance_id": "dwell_mix",
+      "map_id": "bio_dwell_mixture",
+      "label": "T_mix, CV_mix^2, T_0"
+    },
+    {
+      "instance_id": "dim_groups",
+      "map_id": "bio_dimensionless_groups",
+      "label": "a, p_mu, theta_on, CV^2"
+    },
+    {
+      "instance_id": "sep_eq9",
+      "map_id": "bio_separatrix_eq9",
+      "label": "Eq. 9 separatrix"
+    },
+    {
+      "instance_id": "sep_s20",
+      "map_id": "bio_separatrix_s20",
+      "label": "Eq. S20 mixture CV separatrix"
+    },
+    {
+      "instance_id": "hyperexp_model",
+      "map_id": "bio_hyperexp_laplace",
+      "label": "Hyper-exp Laplace observables"
+    },
+    {
+      "instance_id": "renewal_core",
+      "map_id": "bio_renewal_proofreading",
+      "label": "Eqs. 1-4 renewal mu_ec, T_ec, G_ec"
+    },
+    {
+      "instance_id": "cs_load",
+      "map_id": "cs_queue_offered_load",
+      "label": "rho_0 = lambda / mu_cap"
+    },
+    {
+      "instance_id": "cs_eff_util",
+      "map_id": "bprg_pdelta_gate",
+      "label": "rho_eff = rho_0 * A_work"
+    },
+    {
+      "instance_id": "cs_pdelta",
+      "map_id": "cs_pdelta_amplification",
+      "label": "DAF = 1 / (1 - rho_eff)"
+    },
+    {
+      "instance_id": "cs_sojourn",
+      "map_id": "cs_coupled_sojourn",
+      "label": "T_ec_q, G_ec_q"
+    },
+    {
+      "instance_id": "cs_work_amp",
+      "map_id": "cs_work_amplification",
+      "label": "A_work(gamma_leak)"
+    }
+  ],
+  "maps": {
+    "bio_dimensionless_groups": {
+      "id": "bio_dimensionless_groups",
+      "version": "1.0.0",
+      "name": "Biswas-Mahadevan dimensionless proofreading groups",
+      "inputs": [
+        {
+          "name": "mu",
+          "symbol": "mu",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Intrinsic mismatch probability"
+        },
+        {
+          "name": "T_f",
+          "symbol": "T_f",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 100.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Mean forward time"
+        },
+        {
+          "name": "T_s",
+          "symbol": "T_s",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Mean stall time"
+        },
+        {
+          "name": "T_f2",
+          "symbol": "T_f2",
+          "dimension": {
+            "time": 2
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 100000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s^2",
+          "description": "Forward second raw moment"
+        },
+        {
+          "name": "T_s2",
+          "symbol": "T_s2",
+          "dimension": {
+            "time": 2
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 10000000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s^2",
+          "description": "Stall second raw moment"
+        },
+        {
+          "name": "T_on",
+          "symbol": "T_on",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 10.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Binding / reset overhead"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "a",
+          "symbol": "a",
+          "dimension": {},
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "1",
+          "description": "Forward-to-stall mean ratio <T_f>/<T_s>"
+        },
+        {
+          "name": "p_mu",
+          "symbol": "p_mu",
+          "dimension": {},
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "1",
+          "description": "Intrinsic accuracy odds (1-mu)/mu"
+        },
+        {
+          "name": "theta_on",
+          "symbol": "theta_on",
+          "dimension": {},
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "1",
+          "description": "Restart overhead ratio <T_on>/<T_s>"
+        },
+        {
+          "name": "CV_f2",
+          "symbol": "CV_f2",
+          "dimension": {},
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "1",
+          "description": "Forward squared coefficient of variation"
+        },
+        {
+          "name": "CV_s2",
+          "symbol": "CV_s2",
+          "dimension": {},
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "1",
+          "description": "Stall squared coefficient of variation"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "mu_unit",
+          "expression": "0 < mu < 1",
+          "description": "Valid odds ratio"
+        },
+        {
+          "id": "stall_pos",
+          "expression": "T_s > 0",
+          "description": "Positive stall time"
+        }
+      ],
+      "equation": "a = T_f/T_s; p_mu = (1-mu)/mu; theta_on = T_on/T_s; CV_f2 = (T_f2-T_f^2)/T_f^2; CV_s2 = (T_s2-T_s^2)/T_s^2",
+      "lean_expr": "a := T_f / T_s; p_mu := (1 - mu) / mu; theta_on := T_on / T_s; CV_f2 := (T_f2 - T_f * T_f) / (T_f * T_f); CV_s2 := (T_s2 - T_s * T_s) / (T_s * T_s)",
+      "provenance": {
+        "document": "A. Biswas & L. Mahadevan, 'When proofreading improves both speed and accuracy', arXiv:2606.12795v2 (2026); R. Ravasio et al., Science 391:818-824 (2026)",
+        "locator": "Eqs. 1-10, S1-S20"
+      },
+      "domain_tag": "cell_biology"
+    },
+    "bio_dwell_mixture": {
+      "id": "bio_dwell_mixture",
+      "version": "1.0.0",
+      "name": "Unproofread two-branch dwell mixture moments and baseline MFPT",
+      "inputs": [
+        {
+          "name": "mu",
+          "symbol": "mu",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Intrinsic mismatch probability per attempt"
+        },
+        {
+          "name": "T_f",
+          "symbol": "T_f",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 100.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Mean forward completion time"
+        },
+        {
+          "name": "T_s",
+          "symbol": "T_s",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Mean mismatched stall time"
+        },
+        {
+          "name": "T_f2",
+          "symbol": "T_f2",
+          "dimension": {
+            "time": 2
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 100000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s^2",
+          "description": "Second raw moment of forward time"
+        },
+        {
+          "name": "T_s2",
+          "symbol": "T_s2",
+          "dimension": {
+            "time": 2
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 10000000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s^2",
+          "description": "Second raw moment of stall time"
+        },
+        {
+          "name": "T_on",
+          "symbol": "T_on",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 10.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Binding / reset encounter overhead"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "T_mix",
+          "symbol": "T_mix",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Unproofread dwell mixture mean"
+        },
+        {
+          "name": "T_mix2",
+          "symbol": "T_mix2",
+          "dimension": {
+            "time": 2
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 10000000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s^2",
+          "description": "Unproofread dwell mixture second moment"
+        },
+        {
+          "name": "CV_mix2",
+          "symbol": "CV_mix2",
+          "dimension": {},
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "1",
+          "description": "Squared coefficient of variation of unconditional dwell"
+        },
+        {
+          "name": "T_0",
+          "symbol": "T_0",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1010.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Unproofread baseline MFPT T_on + T_mix"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "mu_unit",
+          "expression": "0 < mu < 1",
+          "description": "Non-trivial error branch probability"
+        },
+        {
+          "id": "moment_f",
+          "expression": "T_f2 >= T_f * T_f",
+          "description": "Non-negative forward variance"
+        },
+        {
+          "id": "moment_s",
+          "expression": "T_s2 >= T_s * T_s",
+          "description": "Non-negative stall variance"
+        }
+      ],
+      "equation": "T_mix = mu*T_s + (1-mu)*T_f; CV_mix2 = (T_mix2 - T_mix^2)/T_mix^2; T_0 = T_on + T_mix",
+      "lean_expr": "T_mix := mu * T_s + (1 - mu) * T_f; T_mix2 := mu * T_s2 + (1 - mu) * T_f2; CV_mix2 := ((mu * T_s2 + (1 - mu) * T_f2) - (mu * T_s + (1 - mu) * T_f) * (mu * T_s + (1 - mu) * T_f)) / ((mu * T_s + (1 - mu) * T_f) * (mu * T_s + (1 - mu) * T_f)); T_0 := T_on + (mu * T_s + (1 - mu) * T_f)",
+      "provenance": {
+        "document": "A. Biswas & L. Mahadevan, 'When proofreading improves both speed and accuracy', arXiv:2606.12795v2 (2026); R. Ravasio et al., Science 391:818-824 (2026)",
+        "locator": "Eqs. 1-10, S1-S20"
+      },
+      "domain_tag": "cell_biology"
+    },
+    "bio_hyperexp_laplace": {
+      "id": "bio_hyperexp_laplace",
+      "version": "1.0.0",
+      "name": "Two-phase hyper-exponential stall & exponential forward renewal Laplace observables",
+      "inputs": [
+        {
+          "name": "w1",
+          "symbol": "w1",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Fast stall sub-mode probability weight"
+        },
+        {
+          "name": "k_s1",
+          "symbol": "k_s1",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.01,
+              "max": 1000.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/s",
+          "description": "Fast stall completion rate"
+        },
+        {
+          "name": "k_s2",
+          "symbol": "k_s2",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.01,
+              "max": 1000.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/s",
+          "description": "Deep stall completion rate"
+        },
+        {
+          "name": "k_f",
+          "symbol": "k_f",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.01,
+              "max": 1000.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/s",
+          "description": "Forward correct completion rate"
+        },
+        {
+          "name": "k_ex",
+          "symbol": "k_ex",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/s",
+          "description": "Exponential excision / reset rate"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "S_s",
+          "symbol": "S_s",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Laplace transform / survival completion prob T_tilde_s(k_ex)"
+        },
+        {
+          "name": "S_f",
+          "symbol": "S_f",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Laplace transform / survival completion prob T_tilde_f(k_ex)"
+        },
+        {
+          "name": "E_s",
+          "symbol": "E_s",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 100.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Truncated stall expectation E[min(T_s, T_ex)]"
+        },
+        {
+          "name": "E_f",
+          "symbol": "E_f",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 100.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Truncated forward expectation E[min(T_f, T_ex)]"
+        },
+        {
+          "name": "T_f_exp",
+          "symbol": "T_f_exp",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.001,
+              "max": 100.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Mean forward duration 1/k_f"
+        },
+        {
+          "name": "T_s_exp",
+          "symbol": "T_s_exp",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.001,
+              "max": 100.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Mean stall duration w1/k_s1 + (1-w1)/k_s2"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "w1_unit",
+          "expression": "0 < w1 < 1",
+          "description": "Non-degenerate two-phase mixture"
+        },
+        {
+          "id": "kex_pos",
+          "expression": "0 < k_ex <= 1000",
+          "description": "Active excision rate"
+        }
+      ],
+      "equation": "S_s = w1*k_s1/(k_s1+k_ex)+(1-w1)*k_s2/(k_s2+k_ex); S_f = k_f/(k_f+k_ex); E_s = w1/(k_s1+k_ex)+(1-w1)/(k_s2+k_ex); E_f = 1/(k_f+k_ex)",
+      "lean_expr": "S_s := w1 * k_s1 / (k_s1 + k_ex) + (1 - w1) * k_s2 / (k_s2 + k_ex); S_f := k_f / (k_f + k_ex); E_s := w1 / (k_s1 + k_ex) + (1 - w1) / (k_s2 + k_ex); E_f := 1 / (k_f + k_ex); T_f_exp := 1 / k_f; T_s_exp := w1 / k_s1 + (1 - w1) / k_s2",
+      "provenance": {
+        "document": "A. Biswas & L. Mahadevan, 'When proofreading improves both speed and accuracy', arXiv:2606.12795v2 (2026); R. Ravasio et al., Science 391:818-824 (2026)",
+        "locator": "Eqs. 1-10, S1-S20"
+      },
+      "domain_tag": "cell_biology"
+    },
+    "bio_renewal_proofreading": {
+      "id": "bio_renewal_proofreading",
+      "version": "1.0.0",
+      "name": "Exact arbitrary-timer renewal proofreading error, MFPT, and clean goodput",
+      "inputs": [
+        {
+          "name": "mu",
+          "symbol": "mu",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Intrinsic mismatch probability"
+        },
+        {
+          "name": "S_f",
+          "symbol": "S_f",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Forward pre-excision completion probability"
+        },
+        {
+          "name": "S_s",
+          "symbol": "S_s",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Stall pre-excision completion probability"
+        },
+        {
+          "name": "T_on",
+          "symbol": "T_on",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 10.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Binding / restart overhead"
+        },
+        {
+          "name": "E_f",
+          "symbol": "E_f",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Truncated forward expectation E[min(T_f, T_ex)]"
+        },
+        {
+          "name": "E_s",
+          "symbol": "E_s",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Truncated stall expectation E[min(T_s, T_ex)]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "P_fin",
+          "symbol": "P_fin",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Per-attempt completion probability mu*S_s + (1-mu)*S_f"
+        },
+        {
+          "name": "mu_ec",
+          "symbol": "mu_ec",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Post-proofreading error probability"
+        },
+        {
+          "name": "T_ec",
+          "symbol": "T_ec",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Post-proofreading MFPT"
+        },
+        {
+          "name": "G_ec",
+          "symbol": "G_ec",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "1/s",
+          "description": "Clean error-free completion goodput (1-mu_ec)/T_ec"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "mu_unit",
+          "expression": "0 < mu < 1",
+          "description": "Valid prior mismatch rate"
+        },
+        {
+          "id": "pfin_pos",
+          "expression": "0 < P_fin <= 1",
+          "description": "Positive attempt completion mass"
+        }
+      ],
+      "equation": "P_fin = mu*S_s+(1-mu)*S_f; mu_ec = mu*S_s/P_fin; T_ec = (T_on+mu*E_s+(1-mu)*E_f)/P_fin; G_ec = (1-mu)*S_f/(T_on+mu*E_s+(1-mu)*E_f)",
+      "lean_expr": "P_fin := mu * S_s + (1 - mu) * S_f; mu_ec := (mu * S_s) / (mu * S_s + (1 - mu) * S_f); T_ec := (T_on + mu * E_s + (1 - mu) * E_f) / (mu * S_s + (1 - mu) * S_f); G_ec := ((1 - mu) * S_f) / (T_on + mu * E_s + (1 - mu) * E_f)",
+      "provenance": {
+        "document": "A. Biswas & L. Mahadevan, 'When proofreading improves both speed and accuracy', arXiv:2606.12795v2 (2026); R. Ravasio et al., Science 391:818-824 (2026)",
+        "locator": "Eqs. 1-10, S1-S20"
+      },
+      "domain_tag": "cell_biology"
+    },
+    "bio_separatrix_eq9": {
+      "id": "bio_separatrix_eq9",
+      "version": "1.0.0",
+      "name": "Dimensionless speed-accuracy reversal separatrix margin (Eq. 9)",
+      "inputs": [
+        {
+          "name": "a",
+          "symbol": "a",
+          "dimension": {},
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "1",
+          "description": "Forward-to-stall mean ratio"
+        },
+        {
+          "name": "p_mu",
+          "symbol": "p_mu",
+          "dimension": {},
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "1",
+          "description": "Intrinsic accuracy odds"
+        },
+        {
+          "name": "theta_on",
+          "symbol": "theta_on",
+          "dimension": {},
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "1",
+          "description": "Restart overhead ratio"
+        },
+        {
+          "name": "CV_s2",
+          "symbol": "CV_s2",
+          "dimension": {},
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "1",
+          "description": "Stall squared CV"
+        },
+        {
+          "name": "CV_f2",
+          "symbol": "CV_f2",
+          "dimension": {},
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "1",
+          "description": "Forward squared CV"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "delta_eq9",
+          "symbol": "delta_eq9",
+          "dimension": {},
+          "domain": {
+            "kind": "real"
+          },
+          "unit_label": "1",
+          "description": "Positive iff -d<T_ec>/dk_ex|_{0+} > 0"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "pos_groups",
+          "expression": "a > 0",
+          "description": "Positive dimensionless ratios"
+        }
+      ],
+      "equation": "delta_eq9 = CV_s2 + a^2*p_mu*CV_f2 - (2*theta_on*(1+a*p_mu) + 2*(1+a*p_mu)^2/(1+p_mu) - a^2*p_mu - 1)",
+      "lean_expr": "(CV_s2 + a * a * p_mu * CV_f2) - (2 * theta_on * (1 + a * p_mu) + (2 / (1 + p_mu)) * (1 + a * p_mu) * (1 + a * p_mu) - a * a * p_mu - 1)",
+      "provenance": {
+        "document": "A. Biswas & L. Mahadevan, 'When proofreading improves both speed and accuracy', arXiv:2606.12795v2 (2026); R. Ravasio et al., Science 391:818-824 (2026)",
+        "locator": "Eqs. 1-10, S1-S20"
+      },
+      "domain_tag": "cell_biology"
+    },
+    "bio_separatrix_s20": {
+      "id": "bio_separatrix_s20",
+      "version": "1.0.0",
+      "name": "Universal mixture-CV speed-accuracy separatrix margin (Eq. S20 / Gate 2)",
+      "inputs": [
+        {
+          "name": "CV_mix2",
+          "symbol": "CV_mix2",
+          "dimension": {},
+          "domain": {
+            "kind": "non_negative"
+          },
+          "unit_label": "1",
+          "description": "Mixture squared coefficient of variation"
+        },
+        {
+          "name": "T_on",
+          "symbol": "T_on",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 10.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Binding / reset overhead"
+        },
+        {
+          "name": "T_mix",
+          "symbol": "T_mix",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1000.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Unproofread mixture mean duration"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "delta_sep",
+          "symbol": "delta_sep",
+          "dimension": {},
+          "domain": {
+            "kind": "real"
+          },
+          "unit_label": "1",
+          "description": "Positive iff resetting beats unreset baseline"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "tmix_pos",
+          "expression": "T_mix > 0",
+          "description": "Positive mixture mean"
+        }
+      ],
+      "equation": "delta_sep = CV_mix2 - (1 + 2 * T_on / T_mix)",
+      "lean_expr": "CV_mix2 - (1 + 2 * T_on / T_mix)",
+      "provenance": {
+        "document": "A. Biswas & L. Mahadevan, 'When proofreading improves both speed and accuracy', arXiv:2606.12795v2 (2026); R. Ravasio et al., Science 391:818-824 (2026)",
+        "locator": "Eqs. 1-10, S1-S20"
+      },
+      "domain_tag": "cell_biology"
+    },
+    "bprg_pdelta_gate": {
+      "id": "bprg_pdelta_gate",
+      "version": "1.0.0",
+      "name": "BPRG closed-loop P-Delta admission gate (enforcing rho_eff <= rho_crit)",
+      "inputs": [
+        {
+          "name": "rho_0",
+          "symbol": "rho_0",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 0.75,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Exogenous offered queue utilization"
+        },
+        {
+          "name": "A_work",
+          "symbol": "A_work",
+          "dimension": {},
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "1",
+          "description": "Candidate reset work amplification factor"
+        },
+        {
+          "name": "rho_crit",
+          "symbol": "rho_crit",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.5,
+              "max": 0.8,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Critical subcritical utilization ceiling (rho_crit = 0.80)"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rho_eff",
+          "symbol": "rho_eff",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 0.8,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Gated effective utilization (falls back to rho_0 on BLOCKED_OVERLOAD)"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "rho_crit_bound",
+          "expression": "0.5 <= rho_crit <= 0.8",
+          "description": "Strict subcritical stability threshold (rho_crit = 4/5)"
+        }
+      ],
+      "equation": "rho_eff = if rho_0 * A_work <= rho_crit then rho_0 * A_work else rho_0",
+      "lean_expr": "if rho_0 * A_work ≤ rho_crit then rho_0 * A_work else rho_0",
+      "provenance": {
+        "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+        "locator": "Sections 2, 3, 5"
+      },
+      "domain_tag": "distributed_systems"
+    },
+    "cs_coupled_sojourn": {
+      "id": "cs_coupled_sojourn",
+      "version": "1.0.0",
+      "name": "Queue-coupled effective request latency and clean goodput",
+      "inputs": [
+        {
+          "name": "T_attempt",
+          "symbol": "T_attempt",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Uncongested logical request mean completion time"
+        },
+        {
+          "name": "daf",
+          "symbol": "daf",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 1.0,
+              "max": 5.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Queue delay amplification factor"
+        },
+        {
+          "name": "mu_ec",
+          "symbol": "mu_ec",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Post-resetting defective completion rate"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "T_ec_q",
+          "symbol": "T_ec_q",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Queue-coupled mean request latency T_attempt * daf"
+        },
+        {
+          "name": "G_ec_q",
+          "symbol": "G_ec_q",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "1/s",
+          "description": "Queue-coupled clean goodput (1-mu_ec)/T_ec_q"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "daf_ge_one",
+          "expression": "1 <= daf <= 5",
+          "description": "Valid subcritical queue amplification"
+        }
+      ],
+      "equation": "T_ec_q = T_attempt * daf; G_ec_q = (1 - mu_ec) / (T_attempt * daf)",
+      "lean_expr": "T_ec_q := T_attempt * daf; G_ec_q := (1 - mu_ec) / (T_attempt * daf)",
+      "provenance": {
+        "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+        "locator": "Sections 2, 3, 5"
+      },
+      "domain_tag": "distributed_systems"
+    },
+    "cs_pdelta_amplification": {
+      "id": "cs_pdelta_amplification",
+      "version": "1.0.0",
+      "name": "Queueing delay amplification factor (P-Delta pole stability law)",
+      "inputs": [
+        {
+          "name": "rho_eff",
+          "symbol": "rho_eff",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 0.8,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Effective subcritical queue utilization"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "daf",
+          "symbol": "daf",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 1.0,
+              "max": 5.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Delay amplification factor 1/(1 - rho_eff)"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "subcrit_pole",
+          "expression": "0 <= rho_eff <= 0.8",
+          "description": "Bounded below critical pole rho_crit = 0.80 (DAF <= 5)"
+        }
+      ],
+      "equation": "daf = 1 / (1 - rho_eff)",
+      "lean_expr": "1 / (1 - rho_eff)",
+      "provenance": {
+        "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+        "locator": "Sections 2, 3, 5"
+      },
+      "domain_tag": "distributed_systems"
+    },
+    "cs_queue_offered_load": {
+      "id": "cs_queue_offered_load",
+      "version": "1.0.0",
+      "name": "Distributed service offered queue utilization and unloaded service time",
+      "inputs": [
+        {
+          "name": "lambda_arr",
+          "symbol": "lambda_arr",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 750.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/s",
+          "description": "External logical request arrival rate"
+        },
+        {
+          "name": "mu_cap",
+          "symbol": "mu_cap",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 1000.0,
+              "max": 10000.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/s",
+          "description": "Backend service rate capacity"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rho_0",
+          "symbol": "rho_0",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 0.75,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Base offered queue utilization lambda_arr/mu_cap"
+        },
+        {
+          "name": "W_0",
+          "symbol": "W_0",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0001,
+              "max": 0.001,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Unloaded mean service time 1/mu_cap"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "offered_cap",
+          "expression": "0 <= rho_0 <= 0.75",
+          "description": "Admission-bounded offered utilization <= 75%"
+        },
+        {
+          "id": "cap_min",
+          "expression": "mu_cap >= 1000",
+          "description": "Minimum provisioned service capacity"
+        }
+      ],
+      "equation": "rho_0 = lambda_arr / mu_cap; W_0 = 1 / mu_cap",
+      "lean_expr": "rho_0 := lambda_arr / mu_cap; W_0 := 1 / mu_cap",
+      "provenance": {
+        "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+        "locator": "Sections 2, 3, 5"
+      },
+      "domain_tag": "distributed_systems"
+    },
+    "cs_work_amplification": {
+      "id": "cs_work_amplification",
+      "version": "1.0.0",
+      "name": "Cancellation-leak work amplification factor per logical request",
+      "inputs": [
+        {
+          "name": "mu",
+          "symbol": "mu",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Degraded branch probability"
+        },
+        {
+          "name": "T_f",
+          "symbol": "T_f",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Uncensored clean attempt mean duration"
+        },
+        {
+          "name": "T_s",
+          "symbol": "T_s",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Uncensored stall attempt mean duration"
+        },
+        {
+          "name": "E_f",
+          "symbol": "E_f",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Truncated clean active duration"
+        },
+        {
+          "name": "E_s",
+          "symbol": "E_s",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Truncated stall active duration"
+        },
+        {
+          "name": "P_fin",
+          "symbol": "P_fin",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Attempt completion probability before abort"
+        },
+        {
+          "name": "gamma_leak",
+          "symbol": "gamma_leak",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0,
+              "max": 1.0,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Fraction of aborted residual backend work leaked"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "A_work",
+          "symbol": "A_work",
+          "dimension": {},
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "1",
+          "description": "Backend work amplification factor relative to unreset baseline"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "leak_unit",
+          "expression": "0 <= gamma_leak <= 1",
+          "description": "Bounded cancellation leak fraction"
+        },
+        {
+          "id": "pfin_pos",
+          "expression": "0 < P_fin <= 1",
+          "description": "Positive completion probability"
+        }
+      ],
+      "equation": "A_work = ((1-mu)*(E_f + gamma_leak*(T_f - E_f)) + mu*(E_s + gamma_leak*(T_s - E_s))) / (P_fin * (mu*T_s + (1-mu)*T_f))",
+      "lean_expr": "((1 - mu) * (E_f + gamma_leak * (T_f - E_f)) + mu * (E_s + gamma_leak * (T_s - E_s))) / (P_fin * (mu * T_s + (1 - mu) * T_f))",
+      "provenance": {
+        "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+        "locator": "Sections 2, 3, 5"
+      },
+      "domain_tag": "distributed_systems"
+    }
+  },
+  "wires": [
+    {
+      "from_node": "dim_groups",
+      "from_port": "a",
+      "to_node": "sep_eq9",
+      "to_port": "a"
+    },
+    {
+      "from_node": "dim_groups",
+      "from_port": "p_mu",
+      "to_node": "sep_eq9",
+      "to_port": "p_mu"
+    },
+    {
+      "from_node": "dim_groups",
+      "from_port": "theta_on",
+      "to_node": "sep_eq9",
+      "to_port": "theta_on"
+    },
+    {
+      "from_node": "dim_groups",
+      "from_port": "CV_s2",
+      "to_node": "sep_eq9",
+      "to_port": "CV_s2"
+    },
+    {
+      "from_node": "dim_groups",
+      "from_port": "CV_f2",
+      "to_node": "sep_eq9",
+      "to_port": "CV_f2"
+    },
+    {
+      "from_node": "dwell_mix",
+      "from_port": "CV_mix2",
+      "to_node": "sep_s20",
+      "to_port": "CV_mix2"
+    },
+    {
+      "from_node": "dwell_mix",
+      "from_port": "T_mix",
+      "to_node": "sep_s20",
+      "to_port": "T_mix"
+    },
+    {
+      "from_node": "hyperexp_model",
+      "from_port": "S_s",
+      "to_node": "renewal_core",
+      "to_port": "S_s"
+    },
+    {
+      "from_node": "hyperexp_model",
+      "from_port": "S_f",
+      "to_node": "renewal_core",
+      "to_port": "S_f"
+    },
+    {
+      "from_node": "hyperexp_model",
+      "from_port": "E_s",
+      "to_node": "renewal_core",
+      "to_port": "E_s"
+    },
+    {
+      "from_node": "hyperexp_model",
+      "from_port": "E_f",
+      "to_node": "renewal_core",
+      "to_port": "E_f"
+    },
+    {
+      "from_node": "cs_load",
+      "from_port": "rho_0",
+      "to_node": "cs_eff_util",
+      "to_port": "rho_0"
+    },
+    {
+      "from_node": "cs_eff_util",
+      "from_port": "rho_eff",
+      "to_node": "cs_pdelta",
+      "to_port": "rho_eff"
+    },
+    {
+      "from_node": "cs_pdelta",
+      "from_port": "daf",
+      "to_node": "cs_sojourn",
+      "to_port": "daf"
+    },
+    {
+      "from_node": "hyperexp_model",
+      "from_port": "T_f_exp",
+      "to_node": "cs_work_amp",
+      "to_port": "T_f"
+    },
+    {
+      "from_node": "hyperexp_model",
+      "from_port": "T_s_exp",
+      "to_node": "cs_work_amp",
+      "to_port": "T_s"
+    },
+    {
+      "from_node": "hyperexp_model",
+      "from_port": "E_f",
+      "to_node": "cs_work_amp",
+      "to_port": "E_f"
+    },
+    {
+      "from_node": "hyperexp_model",
+      "from_port": "E_s",
+      "to_node": "cs_work_amp",
+      "to_port": "E_s"
+    },
+    {
+      "from_node": "renewal_core",
+      "from_port": "P_fin",
+      "to_node": "cs_work_amp",
+      "to_port": "P_fin"
+    },
+    {
+      "from_node": "cs_work_amp",
+      "from_port": "A_work",
+      "to_node": "cs_eff_util",
+      "to_port": "A_work"
+    },
+    {
+      "from_node": "renewal_core",
+      "from_port": "T_ec",
+      "to_node": "cs_sojourn",
+      "to_port": "T_attempt"
+    },
+    {
+      "from_node": "renewal_core",
+      "from_port": "mu_ec",
+      "to_node": "cs_sojourn",
+      "to_port": "mu_ec"
+    }
+  ],
+  "boundary_inputs": [
+    {
+      "node": "dwell_mix",
+      "port": "mu"
+    },
+    {
+      "node": "dwell_mix",
+      "port": "T_f"
+    },
+    {
+      "node": "dwell_mix",
+      "port": "T_s"
+    },
+    {
+      "node": "dwell_mix",
+      "port": "T_f2"
+    },
+    {
+      "node": "dwell_mix",
+      "port": "T_s2"
+    },
+    {
+      "node": "dwell_mix",
+      "port": "T_on"
+    },
+    {
+      "node": "dim_groups",
+      "port": "mu"
+    },
+    {
+      "node": "dim_groups",
+      "port": "T_f"
+    },
+    {
+      "node": "dim_groups",
+      "port": "T_s"
+    },
+    {
+      "node": "dim_groups",
+      "port": "T_f2"
+    },
+    {
+      "node": "dim_groups",
+      "port": "T_s2"
+    },
+    {
+      "node": "dim_groups",
+      "port": "T_on"
+    },
+    {
+      "node": "sep_s20",
+      "port": "T_on"
+    },
+    {
+      "node": "hyperexp_model",
+      "port": "w1"
+    },
+    {
+      "node": "hyperexp_model",
+      "port": "k_s1"
+    },
+    {
+      "node": "hyperexp_model",
+      "port": "k_s2"
+    },
+    {
+      "node": "hyperexp_model",
+      "port": "k_f"
+    },
+    {
+      "node": "hyperexp_model",
+      "port": "k_ex"
+    },
+    {
+      "node": "renewal_core",
+      "port": "mu"
+    },
+    {
+      "node": "renewal_core",
+      "port": "T_on"
+    },
+    {
+      "node": "cs_load",
+      "port": "lambda_arr"
+    },
+    {
+      "node": "cs_load",
+      "port": "mu_cap"
+    },
+    {
+      "node": "cs_work_amp",
+      "port": "mu"
+    },
+    {
+      "node": "cs_work_amp",
+      "port": "gamma_leak"
+    },
+    {
+      "node": "cs_eff_util",
+      "port": "rho_crit"
+    }
+  ],
+  "boundary_outputs": [
+    {
+      "node": "dwell_mix",
+      "port": "T_mix"
+    },
+    {
+      "node": "dwell_mix",
+      "port": "CV_mix2"
+    },
+    {
+      "node": "dwell_mix",
+      "port": "T_0"
+    },
+    {
+      "node": "sep_eq9",
+      "port": "delta_eq9"
+    },
+    {
+      "node": "sep_s20",
+      "port": "delta_sep"
+    },
+    {
+      "node": "renewal_core",
+      "port": "P_fin"
+    },
+    {
+      "node": "renewal_core",
+      "port": "mu_ec"
+    },
+    {
+      "node": "renewal_core",
+      "port": "T_ec"
+    },
+    {
+      "node": "renewal_core",
+      "port": "G_ec"
+    },
+    {
+      "node": "cs_load",
+      "port": "rho_0"
+    },
+    {
+      "node": "cs_load",
+      "port": "W_0"
+    },
+    {
+      "node": "cs_eff_util",
+      "port": "rho_eff"
+    },
+    {
+      "node": "cs_pdelta",
+      "port": "daf"
+    },
+    {
+      "node": "cs_sojourn",
+      "port": "T_ec_q"
+    },
+    {
+      "node": "cs_sojourn",
+      "port": "G_ec_q"
+    },
+    {
+      "node": "cs_work_amp",
+      "port": "A_work"
+    }
+  ],
+  "claims": [
+    {
+      "id": "bio_separatrix_poly_equiv",
+      "name": "Exact equivalence of Eq. 9 dimensionless separatrix and Eq. S20 mixture-CV threshold",
+      "statement_lean": "∀ (mu T_f T_s T_f2 T_s2 T_on : Rat),\n  0 < mu → mu < 1 → 0 < T_f → 0 < T_s → 0 ≤ T_on →\n  T_f * T_f ≤ T_f2 → T_s * T_s ≤ T_s2 →\n  let a := bio_dimensionless_groups.a mu T_f T_s T_f2 T_s2 T_on\n  let p_mu := bio_dimensionless_groups.p_mu mu T_f T_s T_f2 T_s2 T_on\n  let theta_on := bio_dimensionless_groups.theta_on mu T_f T_s T_f2 T_s2 T_on\n  let CV_s2 := bio_dimensionless_groups.CV_s2 mu T_f T_s T_f2 T_s2 T_on\n  let CV_f2 := bio_dimensionless_groups.CV_f2 mu T_f T_s T_f2 T_s2 T_on\n  let T_mix := bio_dwell_mixture.T_mix mu T_f T_s T_f2 T_s2 T_on\n  let CV_mix2 := bio_dwell_mixture.CV_mix2 mu T_f T_s T_f2 T_s2 T_on\n  let d_eq9 := bio_separatrix_eq9.delta_eq9 a p_mu theta_on CV_s2 CV_f2\n  let d_sep := bio_separatrix_s20.delta_sep CV_mix2 T_on T_mix\n  (mu * (T_s * T_s) * d_eq9 = (T_mix * T_mix) * d_sep) ∧\n  ((T_mix * T_mix) * d_sep = (mu * T_s2 + (1 - mu) * T_f2) - 2 * T_mix * (T_on + T_mix)) ∧\n  (0 < d_sep ↔ 0 < d_eq9)",
+      "description": "Clears denominators by mu*T_s^2 > 0 and T_mix^2 > 0 to prove Biswas-Mahadevan Eq. 9 == Eq. S20 == polynomial moment threshold.",
+      "required_assumptions": [
+        "bio_dwell_mixture::mu_unit",
+        "bio_dimensionless_groups::stall_pos",
+        "bio_separatrix_s20::tmix_pos"
+      ]
+    },
+    {
+      "id": "bio_strong_stall_reversal",
+      "name": "Strong-stall sub-unity variance reversal law (Eq. 10)",
+      "statement_lean": "∀ (mu T_s T_s2 : Rat),\n  0 < mu → mu < 1 → 0 < T_s → T_s * T_s ≤ T_s2 →\n  let CV_s2 := bio_dimensionless_groups.CV_s2 mu 0 T_s 0 T_s2 0\n  let CV_mix2 := bio_dwell_mixture.CV_mix2 mu 0 T_s 0 T_s2 0\n  (CV_mix2 = (CV_s2 + 1 - mu) / mu) ∧\n  (1 < CV_mix2 ↔ 2 * mu - 1 < CV_s2) ∧\n  (mu < 1 / 2 → 1 < CV_mix2)",
+      "description": "In the strong-stall limit (T_f = 0, T_on = 0), CV_mix^2 = (CV_s^2 + 1 - mu)/mu and mu < 1/2 guarantees speed reversal even at CV_s^2 = 0.",
+      "required_assumptions": [
+        "bio_dwell_mixture::mu_unit",
+        "bio_dwell_mixture::moment_s"
+      ]
+    },
+    {
+      "id": "bio_general_renewal_error_guard",
+      "name": "Universal arbitrary-timer renewal error-reduction and fast-fail inversion guard (Eq. 1)",
+      "statement_lean": "∀ (mu S_f S_s : Rat),\n  0 < mu → mu < 1 → 0 < S_f → S_f ≤ 1 → 0 < S_s → S_s ≤ 1 →\n  let mu_ec := bio_renewal_proofreading.mu_ec mu S_f S_s 0 1 1\n  (0 < mu_ec ∧ mu_ec < 1) ∧\n  (S_s < S_f → mu_ec < mu) ∧\n  (S_s ≤ S_f → mu_ec ≤ mu) ∧\n  (S_f < S_s → mu < mu_ec)",
+      "description": "Strict accuracy improvement holds iff S_s < S_f; non-degradation holds iff S_s <= S_f; fast-fail inversion (S_f < S_s) strictly degrades accuracy.",
+      "required_assumptions": [
+        "bio_renewal_proofreading::mu_unit",
+        "bio_renewal_proofreading::pfin_pos"
+      ]
+    },
+    {
+      "id": "bio_goodput_cancellation_dominance",
+      "name": "Exact P_fin denominator cancellation for clean goodput and joint dominance (Eqs. 1-4)",
+      "statement_lean": "∀ (mu S_f S_s T_on E_f E_s T_0 : Rat),\n  0 < mu → mu < 1 → 0 < S_f → S_f ≤ 1 → 0 < S_s → S_s ≤ 1 →\n  0 ≤ T_on → 0 < E_f → 0 < E_s → 0 < T_0 →\n  let mu_ec := bio_renewal_proofreading.mu_ec mu S_f S_s T_on E_f E_s\n  let T_ec := bio_renewal_proofreading.T_ec mu S_f S_s T_on E_f E_s\n  let G_ec := bio_renewal_proofreading.G_ec mu S_f S_s T_on E_f E_s\n  ((1 - mu_ec) / T_ec = G_ec) ∧\n  (S_s < S_f → T_ec < T_0 → mu_ec < mu ∧ (1 - mu) / T_0 < G_ec)",
+      "description": "Proves exact P_fin cancellation (1 - mu_ec)/T_ec = G_ec and simultaneous accuracy + clean goodput dominance.",
+      "required_assumptions": [
+        "bio_renewal_proofreading::mu_unit",
+        "bio_renewal_proofreading::pfin_pos"
+      ]
+    },
+    {
+      "id": "bio_hyperexp_finite_kex_dominance",
+      "name": "Universal hyper-exponential proofreading for all k_ex > 0 and exact finite-rate witness (Eqs. 5, 8)",
+      "statement_lean": "(∀ (mu w1 k_s1 k_s2 k_f k_ex T_on : Rat),\n  0 < mu → mu < 1 → 0 < w1 → w1 < 1 →\n  0 < k_s2 → k_s2 < k_s1 → k_s1 ≤ k_f → 0 < k_ex → 0 ≤ T_on →\n  let S_s := bio_hyperexp_laplace.S_s w1 k_s1 k_s2 k_f k_ex\n  let S_f := bio_hyperexp_laplace.S_f w1 k_s1 k_s2 k_f k_ex\n  let E_s := bio_hyperexp_laplace.E_s w1 k_s1 k_s2 k_f k_ex\n  let E_f := bio_hyperexp_laplace.E_f w1 k_s1 k_s2 k_f k_ex\n  S_s < S_f ∧ bio_renewal_proofreading.mu_ec mu S_f S_s T_on E_f E_s < mu) ∧\n(let S_s := bio_hyperexp_laplace.S_s (9 / 10) 10 (1 / 10) 10 (1 / 2)\n let S_f := bio_hyperexp_laplace.S_f (9 / 10) 10 (1 / 10) 10 (1 / 2)\n let E_s := bio_hyperexp_laplace.E_s (9 / 10) 10 (1 / 10) 10 (1 / 2)\n let E_f := bio_hyperexp_laplace.E_f (9 / 10) 10 (1 / 10) 10 (1 / 2)\n let mu_ec := bio_renewal_proofreading.mu_ec (3 / 5) S_f S_s (1 / 100) E_f E_s\n let T_ec := bio_renewal_proofreading.T_ec (3 / 5) S_f S_s (1 / 100) E_f E_s\n let G_ec := bio_renewal_proofreading.G_ec (3 / 5) S_f S_s (1 / 100) E_f E_s\n mu_ec = 1101 / 1901 ∧ mu_ec < 3 / 5 ∧ T_ec = 419 / 1901 ∧ T_ec < 704 / 1000 ∧ (1 - 3 / 5) / (704 / 1000) < G_ec)",
+      "description": "Proves S_s < S_f and mu_ec < mu for every finite reset rate k_ex > 0, plus the exact rational Biswas-Mahadevan speed+accuracy+goodput witness.",
+      "required_assumptions": [
+        "bio_hyperexp_laplace::w1_unit",
+        "bio_hyperexp_laplace::kex_pos",
+        "bio_renewal_proofreading::mu_unit"
+      ]
+    },
+    {
+      "id": "cs_pdelta_margin_pos",
+      "name": "Subcritical effective utilization preserves positive pole margin and <= 5x DAF",
+      "statement_lean": "∀ (rho_eff : Rat),\n  0 ≤ rho_eff → rho_eff ≤ 4 / 5 →\n  0 < 1 - rho_eff ∧ 1 ≤ cs_pdelta_amplification.daf rho_eff ∧ cs_pdelta_amplification.daf rho_eff ≤ 5",
+      "description": "Keeping rho_eff <= 0.80 (4/5) guarantees positive stability margin 1 - rho_eff >= 1/5 and bounded DAF <= 5.",
+      "required_assumptions": [
+        "cs_pdelta_amplification::subcrit_pole"
+      ]
+    },
+    {
+      "id": "bridge_load_coupled_subcritical_guard",
+      "name": "Load-coupled work amplification, prompt-cancellation relief, and P-Delta subcriticality guard",
+      "statement_lean": "(∀ (rho_0 A_work : Rat),\n  0 ≤ rho_0 → rho_0 ≤ 3 / 4 → 0 < A_work → A_work ≤ 16 / 15 →\n  rho_0 * A_work ≤ 4 / 5 ∧ 0 < 1 - rho_0 * A_work ∧ cs_pdelta_amplification.daf (rho_0 * A_work) ≤ 5) ∧\n(∀ (rho_0 A_work : Rat),\n  0 ≤ rho_0 → rho_0 < 1 → 0 < A_work → A_work ≤ 1 →\n  rho_0 * A_work ≤ rho_0 ∧ cs_pdelta_amplification.daf (rho_0 * A_work) ≤ cs_pdelta_amplification.daf rho_0) ∧\n(∀ (rho_0 A_work rho_crit : Rat),\n  0 ≤ rho_0 → rho_0 ≤ 4 / 5 → 0 < A_work → rho_crit ≤ 4 / 5 →\n  bprg_pdelta_gate.rho_eff rho_0 A_work rho_crit ≤ 4 / 5 ∧\n  0 < 1 - bprg_pdelta_gate.rho_eff rho_0 A_work rho_crit ∧\n  cs_pdelta_amplification.daf (bprg_pdelta_gate.rho_eff rho_0 A_work rho_crit) ≤ 5) ∧\n(∀ (mu T_f T_s E_f E_s P_fin : Rat),\n  0 < mu → mu < 1 → 0 < T_f → 0 < T_s → 0 < E_f → 0 < E_s → 0 < P_fin → P_fin ≤ 1 →\n  mu * E_s + (1 - mu) * E_f ≤ P_fin * (mu * T_s + (1 - mu) * T_f) →\n  cs_work_amplification.A_work mu T_f T_s E_f E_s P_fin 0 ≤ 1)",
+      "description": "Unifies the 5x open-loop ceiling (rho_0<=3/4, A_work<=16/15), prompt-cancellation congestion relief (A_work<=1), closed-loop BPRG gate safety (rho_crit<=0.80 -> DAF<=5), and Domain-A zero-leak work contraction.",
+      "required_assumptions": [
+        "cs_queue_offered_load::offered_cap",
+        "bprg_pdelta_gate::rho_crit_bound",
+        "cs_pdelta_amplification::subcrit_pole",
+        "cs_work_amplification::leak_unit"
+      ]
+    },
+    {
+      "id": "bridge_inputs_admissible_safe",
+      "name": "End-to-end admissible boundary inputs guarantee subcritical DAF and positive goodput",
+      "statement_lean": "∀ (i : Inputs),\n  i.admissible →\n  0 ≤ i.cs_eff_util_rho_eff ∧ i.cs_eff_util_rho_eff ≤ 4 / 5 ∧\n  1 ≤ i.cs_pdelta_daf ∧ i.cs_pdelta_daf ≤ 5 ∧\n  0 < i.cs_sojourn_T_ec_q ∧ 0 < i.cs_sojourn_G_ec_q",
+      "description": "End-to-end composition certificate: every admissible Inputs record stays strictly subcritical (rho_eff <= 0.80, DAF <= 5) with positive latency and clean goodput.",
+      "required_assumptions": [
+        "cs_queue_offered_load::offered_cap",
+        "bprg_pdelta_gate::rho_crit_bound",
+        "cs_pdelta_amplification::subcrit_pole"
+      ]
+    }
+  ],
+  "parent_ids": [
+    "bio_proofreading_renewal",
+    "cs_execution_reset"
+  ]
+}

@@ -1,0 +1,423 @@
+{
+  "id": "cs_execution_reset",
+  "name": "Distributed Execution Queueing, Work Amplification, and P-Delta Stability (CS/Systems)",
+  "nodes": [
+    {
+      "instance_id": "cs_load",
+      "map_id": "cs_queue_offered_load",
+      "label": "rho_0 = lambda / mu_cap"
+    },
+    {
+      "instance_id": "cs_eff_util",
+      "map_id": "cs_effective_utilization",
+      "label": "rho_eff = rho_0 * A_work"
+    },
+    {
+      "instance_id": "cs_pdelta",
+      "map_id": "cs_pdelta_amplification",
+      "label": "DAF = 1 / (1 - rho_eff)"
+    },
+    {
+      "instance_id": "cs_sojourn",
+      "map_id": "cs_coupled_sojourn",
+      "label": "T_ec_q, G_ec_q"
+    }
+  ],
+  "maps": {
+    "cs_queue_offered_load": {
+      "id": "cs_queue_offered_load",
+      "version": "1.0.0",
+      "name": "Distributed service offered queue utilization and unloaded service time",
+      "inputs": [
+        {
+          "name": "lambda_arr",
+          "symbol": "lambda_arr",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 750,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/s",
+          "description": "External logical request arrival rate"
+        },
+        {
+          "name": "mu_cap",
+          "symbol": "mu_cap",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 1000,
+              "max": 10000,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1/s",
+          "description": "Backend service rate capacity"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rho_0",
+          "symbol": "rho_0",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 0.75,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Base offered queue utilization lambda_arr/mu_cap"
+        },
+        {
+          "name": "W_0",
+          "symbol": "W_0",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0.0001,
+              "max": 0.001,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "s",
+          "description": "Unloaded mean service time 1/mu_cap"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "offered_cap",
+          "expression": "0 <= rho_0 <= 0.75",
+          "description": "Admission-bounded offered utilization <= 75%"
+        },
+        {
+          "id": "cap_min",
+          "expression": "mu_cap >= 1000",
+          "description": "Minimum provisioned service capacity"
+        }
+      ],
+      "equation": "rho_0 = lambda_arr / mu_cap; W_0 = 1 / mu_cap",
+      "lean_expr": "rho_0 := lambda_arr / mu_cap; W_0 := 1 / mu_cap",
+      "provenance": {
+        "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+        "locator": "Sections 2, 3, 5"
+      },
+      "domain_tag": "distributed_systems"
+    },
+    "cs_effective_utilization": {
+      "id": "cs_effective_utilization",
+      "version": "1.0.0",
+      "name": "Open-loop reset-coupled effective queue utilization",
+      "inputs": [
+        {
+          "name": "rho_0",
+          "symbol": "rho_0",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 0.75,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Base offered queue utilization"
+        },
+        {
+          "name": "A_work",
+          "symbol": "A_work",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 1.05,
+              "min_inclusive": false,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Reset server work amplification factor"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rho_eff",
+          "symbol": "rho_eff",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 0.8,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Effective coupled queue utilization"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "awork_bound",
+          "expression": "0 < A_work <= 1.05",
+          "description": "Bounded work amplification keeping rho_eff <= 0.80"
+        }
+      ],
+      "equation": "rho_eff = rho_0 * A_work",
+      "lean_expr": "rho_eff := rho_0 * A_work",
+      "provenance": {
+        "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+        "locator": "Sections 2, 3, 5"
+      },
+      "domain_tag": "distributed_systems"
+    },
+    "cs_pdelta_amplification": {
+      "id": "cs_pdelta_amplification",
+      "version": "1.0.0",
+      "name": "Queueing delay amplification factor (P-Delta pole stability law)",
+      "inputs": [
+        {
+          "name": "rho_eff",
+          "symbol": "rho_eff",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 0.8,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Effective subcritical queue utilization"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "daf",
+          "symbol": "daf",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 1,
+              "max": 5,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Delay amplification factor 1/(1 - rho_eff)"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "subcrit_pole",
+          "expression": "0 <= rho_eff <= 0.8",
+          "description": "Bounded below critical pole rho_crit = 0.80 (DAF <= 5)"
+        }
+      ],
+      "equation": "daf = 1 / (1 - rho_eff)",
+      "lean_expr": "1 / (1 - rho_eff)",
+      "provenance": {
+        "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+        "locator": "Sections 2, 3, 5"
+      },
+      "domain_tag": "distributed_systems"
+    },
+    "cs_coupled_sojourn": {
+      "id": "cs_coupled_sojourn",
+      "version": "1.0.0",
+      "name": "Queue-coupled effective request latency and clean goodput",
+      "inputs": [
+        {
+          "name": "T_attempt",
+          "symbol": "T_attempt",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Uncongested logical request mean completion time"
+        },
+        {
+          "name": "daf",
+          "symbol": "daf",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 1,
+              "max": 5,
+              "min_inclusive": true,
+              "max_inclusive": true
+            }
+          },
+          "unit_label": "1",
+          "description": "Queue delay amplification factor"
+        },
+        {
+          "name": "mu_ec",
+          "symbol": "mu_ec",
+          "dimension": {},
+          "domain": {
+            "kind": "interval",
+            "value": {
+              "min": 0,
+              "max": 1,
+              "min_inclusive": false,
+              "max_inclusive": false
+            }
+          },
+          "unit_label": "1",
+          "description": "Post-resetting defective completion rate"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "T_ec_q",
+          "symbol": "T_ec_q",
+          "dimension": {
+            "time": 1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "s",
+          "description": "Queue-coupled mean request latency T_attempt * daf"
+        },
+        {
+          "name": "G_ec_q",
+          "symbol": "G_ec_q",
+          "dimension": {
+            "time": -1
+          },
+          "domain": {
+            "kind": "positive"
+          },
+          "unit_label": "1/s",
+          "description": "Queue-coupled clean goodput (1-mu_ec)/T_ec_q"
+        }
+      ],
+      "assumptions": [
+        {
+          "id": "daf_ge_one",
+          "expression": "1 <= daf <= 5",
+          "description": "Valid subcritical queue amplification"
+        }
+      ],
+      "equation": "T_ec_q = T_attempt * daf; G_ec_q = (1 - mu_ec) / (T_attempt * daf)",
+      "lean_expr": "T_ec_q := T_attempt * daf; G_ec_q := (1 - mu_ec) / (T_attempt * daf)",
+      "provenance": {
+        "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+        "locator": "Sections 2, 3, 5"
+      },
+      "domain_tag": "distributed_systems"
+    }
+  },
+  "wires": [
+    {
+      "from_node": "cs_load",
+      "from_port": "rho_0",
+      "to_node": "cs_eff_util",
+      "to_port": "rho_0"
+    },
+    {
+      "from_node": "cs_eff_util",
+      "from_port": "rho_eff",
+      "to_node": "cs_pdelta",
+      "to_port": "rho_eff"
+    },
+    {
+      "from_node": "cs_pdelta",
+      "from_port": "daf",
+      "to_node": "cs_sojourn",
+      "to_port": "daf"
+    }
+  ],
+  "boundary_inputs": [
+    {
+      "node": "cs_load",
+      "port": "lambda_arr"
+    },
+    {
+      "node": "cs_load",
+      "port": "mu_cap"
+    },
+    {
+      "node": "cs_eff_util",
+      "port": "A_work"
+    },
+    {
+      "node": "cs_sojourn",
+      "port": "T_attempt"
+    },
+    {
+      "node": "cs_sojourn",
+      "port": "mu_ec"
+    }
+  ],
+  "boundary_outputs": [
+    {
+      "node": "cs_load",
+      "port": "rho_0"
+    },
+    {
+      "node": "cs_load",
+      "port": "W_0"
+    },
+    {
+      "node": "cs_eff_util",
+      "port": "rho_eff"
+    },
+    {
+      "node": "cs_pdelta",
+      "port": "daf"
+    },
+    {
+      "node": "cs_sojourn",
+      "port": "T_ec_q"
+    },
+    {
+      "node": "cs_sojourn",
+      "port": "G_ec_q"
+    }
+  ],
+  "claims": [
+    {
+      "id": "cs_pdelta_margin_pos",
+      "name": "Subcritical effective utilization preserves positive pole margin and <= 5x DAF",
+      "statement_lean": "\u2200 (rho_eff : Rat),\n  0 \u2264 rho_eff \u2192 rho_eff \u2264 4 / 5 \u2192\n  0 < 1 - rho_eff \u2227 1 \u2264 cs_pdelta_amplification.daf rho_eff \u2227 cs_pdelta_amplification.daf rho_eff \u2264 5",
+      "description": "Keeping rho_eff <= 0.80 (4/5) guarantees positive stability margin 1 - rho_eff >= 1/5 and bounded DAF <= 5.",
+      "required_assumptions": [
+        "cs_pdelta_amplification::subcrit_pole"
+      ]
+    }
+  ],
+  "parent_ids": []
+}

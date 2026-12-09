@@ -1058,3 +1058,203 @@ mod library_commands {
         assert!(!Path::new(&out).exists());
     }
 }
+
+fn bprg_example() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/bio_proofreading_bprg")
+}
+
+#[test]
+fn bio_proofreading_bprg_example_offline() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ex = tmp.path().join("bio_proofreading_bprg");
+    copy_tree(&bprg_example(), &ex);
+    let p = |rel: &str| ex.join(rel).to_string_lossy().into_owned();
+    let out = |name: &str| tmp.path().join(name).to_string_lossy().into_owned();
+
+    for c in [
+        "parents/bio_proofreading_renewal.json",
+        "parents/cs_execution_reset.json",
+        "child.json",
+    ] {
+        let r = json(&["validate", &p(c), "--json"]);
+        assert_eq!(r["ok"], true, "{c}");
+        assert_eq!(r["error_count"], 0, "{c}");
+    }
+
+    let child = out("child.json");
+    let diff = out("diff.json");
+    let text = ok(&[
+        "mutate",
+        &p("parents/bio_proofreading_renewal.json"),
+        "--with",
+        &p("parents/cs_execution_reset.json"),
+        "--op",
+        &p("mutation.json"),
+        "--out",
+        &child,
+        "--diff-out",
+        &diff,
+    ]);
+    assert!(text.contains("validation: ok"), "{text}");
+    assert_eq!(
+        fs::read(&child).unwrap(),
+        fs::read(p("child.json")).unwrap()
+    );
+    assert_eq!(fs::read(&diff).unwrap(), fs::read(p("diff.json")).unwrap());
+
+    let svg = out("cross_domain.svg");
+    ok(&["draw", &child, "--diff", &diff, "--out", &svg]);
+    assert_eq!(
+        fs::read(&svg).unwrap(),
+        fs::read(p("cross_domain.svg")).unwrap()
+    );
+
+    let faults = json(&["bench-faults", &p("child.json"), "--json"]);
+    assert_eq!(faults["meets_target"], true);
+    assert_eq!(faults["detection_rate"], 1.0);
+    assert_eq!(faults["false_positive_rate"], 0.0);
+
+    // Registering only parent compositions still feeds rank-connections directly.
+    let reg = out("reg");
+    ok(&[
+        "register",
+        &reg,
+        &p("parents/bio_proofreading_renewal.json"),
+        &p("parents/cs_execution_reset.json"),
+        "--verify",
+    ]);
+    let ranked = json(&[
+        "rank-connections",
+        &reg,
+        "--cross-domain-only",
+        "--top",
+        "10",
+        "--json",
+    ]);
+    assert_eq!(ranked["map_count"], 10);
+    assert!(ranked["pruning_efficiency"].as_f64().unwrap() > 0.6);
+    let pairs = ranked["ranked"].as_array().unwrap();
+    assert_eq!(pairs.len(), 10);
+    assert!(
+        pairs.iter().all(|c| {
+            c["src_domain"].is_string()
+                && c["dst_domain"].is_string()
+                && c["src_domain"] != c["dst_domain"]
+        }),
+        "{ranked}"
+    );
+
+    // Statement lock accepts unparenthesized `let` statements in bprg_bridge.lean.
+    let cert = json(&[
+        "verify",
+        &p("child.json"),
+        "--lean-file",
+        &p("bprg_bridge.lean"),
+        "--mock-pass",
+        "--json",
+    ]);
+    assert_eq!(cert["passed"], true);
+    assert_eq!(cert["theorems"].as_array().unwrap().len(), 8);
+
+    if python_available() {
+        let text = ok(&[
+            "test-numeric",
+            &p("check_spec.json"),
+            "--composition",
+            &p("child.json"),
+        ]);
+        assert!(text.starts_with("PASSED"), "{text}");
+
+        let run_dir = out("bprg-run");
+        let text = ok(&[
+            "run",
+            &p("workflow.toml"),
+            "--mock-lean",
+            "--run-dir",
+            &run_dir,
+        ]);
+        assert!(text.contains("COMPLETED"), "{text}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn wireproof_lean_bin_env_is_honored_by_doctor() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let fake = tmp.path().join("fake-lean");
+    fs::write(&fake, "#!/bin/sh\necho 'Lean (version 0.0.0-env-test)'\n").unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let out = bin()
+        .args(["doctor", "--json"])
+        .env("WIREPROOF_LEAN_BIN", &fake)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let tools: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(tools[0]["tool"], "lean");
+    assert_eq!(tools[0]["available"], true);
+    assert_eq!(tools[0]["detail"], "Lean (version 0.0.0-env-test)");
+}
+
+#[test]
+#[ignore = "requires a Lean 4 toolchain"]
+fn live_lean_verifies_bio_proofreading_bprg() {
+    let lean = std::env::var("WIREPROOF_LEAN_BIN").unwrap_or_else(|_| "lean".into());
+    let tmp = tempfile::tempdir().unwrap();
+    let ex = tmp.path().join("bio_proofreading_bprg");
+    copy_tree(&bprg_example(), &ex);
+    let p = |rel: &str| ex.join(rel).to_string_lossy().into_owned();
+
+    let out = bin()
+        .args([
+            "verify",
+            &p("child.json"),
+            "--lean-file",
+            &p("bprg_bridge.lean"),
+            "--json",
+        ])
+        .env("WIREPROOF_LEAN_BIN", &lean)
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let cert: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(cert["passed"], true);
+    assert_eq!(cert["theorems"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        cert["diagnostics"].as_array().unwrap().len(),
+        0,
+        "expected zero warnings/errors: {}",
+        cert["diagnostics"]
+    );
+
+    if python_available() {
+        let run_dir = tmp.path().join("live-bprg-run");
+        let out = bin()
+            .args([
+                "run",
+                &p("workflow.toml"),
+                "--run-dir",
+                &run_dir.to_string_lossy(),
+            ])
+            .env("WIREPROOF_LEAN_BIN", &lean)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(text.contains("COMPLETED"), "{text}");
+    }
+}

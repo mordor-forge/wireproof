@@ -1,0 +1,351 @@
+{
+  "child_id": "bprg_proofreading_bridge",
+  "child_name": "BPRG: Bio-Proofreading Renewal Governor coupled to Queueing P-Delta Stability",
+  "description": "Composes non-Markovian kinetic proofreading & renewal resetting (Parent A) with distributed CS execution queueing (Parent B), adding cancellation-leak work amplification, upgrading cs_eff_util to the closed-loop BPRG P-Delta admission gate (rho_eff <= rho_crit = 0.80), and wiring renewal error, latency, and truncated work into the queue.",
+  "ops": [
+    {
+      "op": "add_node",
+      "node": {
+        "instance_id": "cs_work_amp",
+        "map_id": "cs_work_amplification",
+        "label": "A_work(gamma_leak)"
+      },
+      "map": {
+        "id": "cs_work_amplification",
+        "version": "1.0.0",
+        "name": "Cancellation-leak work amplification factor per logical request",
+        "inputs": [
+          {
+            "name": "mu",
+            "symbol": "mu",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": {
+                "min": 0,
+                "max": 1,
+                "min_inclusive": false,
+                "max_inclusive": false
+              }
+            },
+            "unit_label": "1",
+            "description": "Degraded branch probability"
+          },
+          {
+            "name": "T_f",
+            "symbol": "T_f",
+            "dimension": {
+              "time": 1
+            },
+            "domain": {
+              "kind": "positive"
+            },
+            "unit_label": "s",
+            "description": "Uncensored clean attempt mean duration"
+          },
+          {
+            "name": "T_s",
+            "symbol": "T_s",
+            "dimension": {
+              "time": 1
+            },
+            "domain": {
+              "kind": "positive"
+            },
+            "unit_label": "s",
+            "description": "Uncensored stall attempt mean duration"
+          },
+          {
+            "name": "E_f",
+            "symbol": "E_f",
+            "dimension": {
+              "time": 1
+            },
+            "domain": {
+              "kind": "positive"
+            },
+            "unit_label": "s",
+            "description": "Truncated clean active duration"
+          },
+          {
+            "name": "E_s",
+            "symbol": "E_s",
+            "dimension": {
+              "time": 1
+            },
+            "domain": {
+              "kind": "positive"
+            },
+            "unit_label": "s",
+            "description": "Truncated stall active duration"
+          },
+          {
+            "name": "P_fin",
+            "symbol": "P_fin",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": {
+                "min": 0,
+                "max": 1,
+                "min_inclusive": false,
+                "max_inclusive": true
+              }
+            },
+            "unit_label": "1",
+            "description": "Attempt completion probability before abort"
+          },
+          {
+            "name": "gamma_leak",
+            "symbol": "gamma_leak",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": {
+                "min": 0,
+                "max": 1,
+                "min_inclusive": true,
+                "max_inclusive": true
+              }
+            },
+            "unit_label": "1",
+            "description": "Fraction of aborted residual backend work leaked"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "A_work",
+            "symbol": "A_work",
+            "dimension": {},
+            "domain": {
+              "kind": "positive"
+            },
+            "unit_label": "1",
+            "description": "Backend work amplification factor relative to unreset baseline"
+          }
+        ],
+        "assumptions": [
+          {
+            "id": "leak_unit",
+            "expression": "0 <= gamma_leak <= 1",
+            "description": "Bounded cancellation leak fraction"
+          },
+          {
+            "id": "pfin_pos",
+            "expression": "0 < P_fin <= 1",
+            "description": "Positive completion probability"
+          }
+        ],
+        "equation": "A_work = ((1-mu)*(E_f + gamma_leak*(T_f - E_f)) + mu*(E_s + gamma_leak*(T_s - E_s))) / (P_fin * (mu*T_s + (1-mu)*T_f))",
+        "lean_expr": "((1 - mu) * (E_f + gamma_leak * (T_f - E_f)) + mu * (E_s + gamma_leak * (T_s - E_s))) / (P_fin * (mu * T_s + (1 - mu) * T_f))",
+        "provenance": {
+          "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+          "locator": "Sections 2, 3, 5"
+        },
+        "domain_tag": "distributed_systems"
+      }
+    },
+    {
+      "op": "replace_map",
+      "instance_id": "cs_eff_util",
+      "new_map": {
+        "id": "bprg_pdelta_gate",
+        "version": "1.0.0",
+        "name": "BPRG closed-loop P-Delta admission gate (enforcing rho_eff <= rho_crit)",
+        "inputs": [
+          {
+            "name": "rho_0",
+            "symbol": "rho_0",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": {
+                "min": 0,
+                "max": 0.75,
+                "min_inclusive": true,
+                "max_inclusive": true
+              }
+            },
+            "unit_label": "1",
+            "description": "Exogenous offered queue utilization"
+          },
+          {
+            "name": "A_work",
+            "symbol": "A_work",
+            "dimension": {},
+            "domain": {
+              "kind": "positive"
+            },
+            "unit_label": "1",
+            "description": "Candidate reset work amplification factor"
+          },
+          {
+            "name": "rho_crit",
+            "symbol": "rho_crit",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": {
+                "min": 0.5,
+                "max": 0.8,
+                "min_inclusive": true,
+                "max_inclusive": true
+              }
+            },
+            "unit_label": "1",
+            "description": "Critical subcritical utilization ceiling (rho_crit = 0.80)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rho_eff",
+            "symbol": "rho_eff",
+            "dimension": {},
+            "domain": {
+              "kind": "interval",
+              "value": {
+                "min": 0,
+                "max": 0.8,
+                "min_inclusive": true,
+                "max_inclusive": true
+              }
+            },
+            "unit_label": "1",
+            "description": "Gated effective utilization (falls back to rho_0 on BLOCKED_OVERLOAD)"
+          }
+        ],
+        "assumptions": [
+          {
+            "id": "rho_crit_bound",
+            "expression": "0.5 <= rho_crit <= 0.8",
+            "description": "Strict subcritical stability threshold (rho_crit = 4/5)"
+          }
+        ],
+        "equation": "rho_eff = if rho_0 * A_work <= rho_crit then rho_0 * A_work else rho_0",
+        "lean_expr": "if rho_0 * A_work \u2264 rho_crit then rho_0 * A_work else rho_0",
+        "provenance": {
+          "document": "literature/bridge_design.md (BPRG: Bio-Proofreading Renewal Governor)",
+          "locator": "Sections 2, 3, 5"
+        },
+        "domain_tag": "distributed_systems"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "hyperexp_model",
+        "from_port": "T_f_exp",
+        "to_node": "cs_work_amp",
+        "to_port": "T_f"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "hyperexp_model",
+        "from_port": "T_s_exp",
+        "to_node": "cs_work_amp",
+        "to_port": "T_s"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "hyperexp_model",
+        "from_port": "E_f",
+        "to_node": "cs_work_amp",
+        "to_port": "E_f"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "hyperexp_model",
+        "from_port": "E_s",
+        "to_node": "cs_work_amp",
+        "to_port": "E_s"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "renewal_core",
+        "from_port": "P_fin",
+        "to_node": "cs_work_amp",
+        "to_port": "P_fin"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "cs_work_amp",
+        "from_port": "A_work",
+        "to_node": "cs_eff_util",
+        "to_port": "A_work"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "renewal_core",
+        "from_port": "T_ec",
+        "to_node": "cs_sojourn",
+        "to_port": "T_attempt"
+      }
+    },
+    {
+      "op": "rewire",
+      "add": {
+        "from_node": "renewal_core",
+        "from_port": "mu_ec",
+        "to_node": "cs_sojourn",
+        "to_port": "mu_ec"
+      }
+    },
+    {
+      "op": "expose_input",
+      "node": "cs_work_amp",
+      "port": "mu"
+    },
+    {
+      "op": "expose_input",
+      "node": "cs_work_amp",
+      "port": "gamma_leak"
+    },
+    {
+      "op": "expose_input",
+      "node": "cs_eff_util",
+      "port": "rho_crit"
+    },
+    {
+      "op": "expose_output",
+      "node": "cs_work_amp",
+      "port": "A_work"
+    },
+    {
+      "op": "add_claim",
+      "id": "bridge_load_coupled_subcritical_guard",
+      "name": "Load-coupled work amplification, prompt-cancellation relief, and P-Delta subcriticality guard",
+      "statement_lean": "(\u2200 (rho_0 A_work : Rat),\n  0 \u2264 rho_0 \u2192 rho_0 \u2264 3 / 4 \u2192 0 < A_work \u2192 A_work \u2264 16 / 15 \u2192\n  rho_0 * A_work \u2264 4 / 5 \u2227 0 < 1 - rho_0 * A_work \u2227 cs_pdelta_amplification.daf (rho_0 * A_work) \u2264 5) \u2227\n(\u2200 (rho_0 A_work : Rat),\n  0 \u2264 rho_0 \u2192 rho_0 < 1 \u2192 0 < A_work \u2192 A_work \u2264 1 \u2192\n  rho_0 * A_work \u2264 rho_0 \u2227 cs_pdelta_amplification.daf (rho_0 * A_work) \u2264 cs_pdelta_amplification.daf rho_0) \u2227\n(\u2200 (rho_0 A_work rho_crit : Rat),\n  0 \u2264 rho_0 \u2192 rho_0 \u2264 4 / 5 \u2192 0 < A_work \u2192 rho_crit \u2264 4 / 5 \u2192\n  bprg_pdelta_gate.rho_eff rho_0 A_work rho_crit \u2264 4 / 5 \u2227\n  0 < 1 - bprg_pdelta_gate.rho_eff rho_0 A_work rho_crit \u2227\n  cs_pdelta_amplification.daf (bprg_pdelta_gate.rho_eff rho_0 A_work rho_crit) \u2264 5) \u2227\n(\u2200 (mu T_f T_s E_f E_s P_fin : Rat),\n  0 < mu \u2192 mu < 1 \u2192 0 < T_f \u2192 0 < T_s \u2192 0 < E_f \u2192 0 < E_s \u2192 0 < P_fin \u2192 P_fin \u2264 1 \u2192\n  mu * E_s + (1 - mu) * E_f \u2264 P_fin * (mu * T_s + (1 - mu) * T_f) \u2192\n  cs_work_amplification.A_work mu T_f T_s E_f E_s P_fin 0 \u2264 1)",
+      "description": "Unifies the 5x open-loop ceiling (rho_0<=3/4, A_work<=16/15), prompt-cancellation congestion relief (A_work<=1), closed-loop BPRG gate safety (rho_crit<=0.80 -> DAF<=5), and Domain-A zero-leak work contraction.",
+      "required_assumptions": [
+        "cs_queue_offered_load::offered_cap",
+        "bprg_pdelta_gate::rho_crit_bound",
+        "cs_pdelta_amplification::subcrit_pole",
+        "cs_work_amplification::leak_unit"
+      ]
+    },
+    {
+      "op": "add_claim",
+      "id": "bridge_inputs_admissible_safe",
+      "name": "End-to-end admissible boundary inputs guarantee subcritical DAF and positive goodput",
+      "statement_lean": "\u2200 (i : Inputs),\n  i.admissible \u2192\n  0 \u2264 i.cs_eff_util_rho_eff \u2227 i.cs_eff_util_rho_eff \u2264 4 / 5 \u2227\n  1 \u2264 i.cs_pdelta_daf \u2227 i.cs_pdelta_daf \u2264 5 \u2227\n  0 < i.cs_sojourn_T_ec_q \u2227 0 < i.cs_sojourn_G_ec_q",
+      "description": "End-to-end composition certificate: every admissible Inputs record stays strictly subcritical (rho_eff <= 0.80, DAF <= 5) with positive latency and clean goodput.",
+      "required_assumptions": [
+        "cs_queue_offered_load::offered_cap",
+        "bprg_pdelta_gate::rho_crit_bound",
+        "cs_pdelta_amplification::subcrit_pole"
+      ]
+    }
+  ]
+}

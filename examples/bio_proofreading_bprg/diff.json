@@ -1,0 +1,143 @@
+{
+  "parent_digests": [
+    "4468578124d7cda98e3d41dac5c563d5739233876c484b7da1612abd35d1c4e6",
+    "8a412bae926111bbc9edd707017c6184b4512881caf88c7cdd4e847ca270212e"
+  ],
+  "child_digest": "eb9ee125943fcd89b7bb3c64c214b526252317a474521f9d472d905a7502ea82",
+  "preserved_maps": [
+    "bio_dimensionless_groups",
+    "bio_dwell_mixture",
+    "bio_hyperexp_laplace",
+    "bio_renewal_proofreading",
+    "bio_separatrix_eq9",
+    "bio_separatrix_s20",
+    "cs_coupled_sojourn",
+    "cs_pdelta_amplification",
+    "cs_queue_offered_load"
+  ],
+  "added_maps": [
+    "bprg_pdelta_gate",
+    "cs_work_amplification"
+  ],
+  "removed_maps": [
+    "cs_effective_utilization"
+  ],
+  "replaced_maps": [
+    {
+      "instance_id": "cs_eff_util",
+      "before_map": "cs_effective_utilization",
+      "after_map": "bprg_pdelta_gate",
+      "before_digest": "aea153bb74076f7df2bdcc2c390d53ddebc3f4f44c9aaa3ce553d76619e21e27",
+      "after_digest": "9dfd5e8fa0753ef84ef5d0ee3ffcf6e753131079da1fda5fa33ed17232cd1707"
+    }
+  ],
+  "preserved_assumptions": [
+    "bio_dimensionless_groups::mu_unit",
+    "bio_dimensionless_groups::stall_pos",
+    "bio_dwell_mixture::moment_f",
+    "bio_dwell_mixture::moment_s",
+    "bio_dwell_mixture::mu_unit",
+    "bio_hyperexp_laplace::kex_pos",
+    "bio_hyperexp_laplace::w1_unit",
+    "bio_renewal_proofreading::mu_unit",
+    "bio_renewal_proofreading::pfin_pos",
+    "bio_separatrix_eq9::pos_groups",
+    "bio_separatrix_s20::tmix_pos",
+    "cs_coupled_sojourn::daf_ge_one",
+    "cs_pdelta_amplification::subcrit_pole",
+    "cs_queue_offered_load::cap_min",
+    "cs_queue_offered_load::offered_cap"
+  ],
+  "new_assumptions": [
+    "bprg_pdelta_gate::rho_crit_bound",
+    "cs_work_amplification::leak_unit",
+    "cs_work_amplification::pfin_pos"
+  ],
+  "removed_assumptions": [
+    "cs_effective_utilization::awork_bound"
+  ],
+  "domain_changes": [],
+  "wire_changes": [
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "hyperexp_model",
+        "from_port": "T_f_exp",
+        "to_node": "cs_work_amp",
+        "to_port": "T_f"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "hyperexp_model",
+        "from_port": "T_s_exp",
+        "to_node": "cs_work_amp",
+        "to_port": "T_s"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "hyperexp_model",
+        "from_port": "E_f",
+        "to_node": "cs_work_amp",
+        "to_port": "E_f"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "hyperexp_model",
+        "from_port": "E_s",
+        "to_node": "cs_work_amp",
+        "to_port": "E_s"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "renewal_core",
+        "from_port": "P_fin",
+        "to_node": "cs_work_amp",
+        "to_port": "P_fin"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "cs_work_amp",
+        "from_port": "A_work",
+        "to_node": "cs_eff_util",
+        "to_port": "A_work"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "renewal_core",
+        "from_port": "T_ec",
+        "to_node": "cs_sojourn",
+        "to_port": "T_attempt"
+      }
+    },
+    {
+      "change": "added",
+      "wire": {
+        "from_node": "renewal_core",
+        "from_port": "mu_ec",
+        "to_node": "cs_sojourn",
+        "to_port": "mu_ec"
+      }
+    }
+  ],
+  "added_nodes": [
+    "cs_work_amp"
+  ],
+  "removed_nodes": [],
+  "added_claims": [
+    "bridge_inputs_admissible_safe",
+    "bridge_load_coupled_subcritical_guard"
+  ],
+  "removed_claims": []
+}

@@ -1,0 +1,142 @@
+{
+  "id": "bprg_renewal_mc_sim",
+  "composition_digest": "eb9ee125943fcd89b7bb3c64c214b526252317a474521f9d472d905a7502ea82",
+  "command": [
+    "python3",
+    "-I",
+    "check_bprg_renewal.py"
+  ],
+  "timeout_secs": 30,
+  "max_output_bytes": 65536,
+  "expectations": [
+    {
+      "metric": "sep_identity_err",
+      "min_bound": 0.0,
+      "max_bound": 1e-12
+    },
+    {
+      "metric": "delta_sep",
+      "expected": 22.925296281839397,
+      "rel_tol": 1e-09,
+      "min_bound": 1.0
+    },
+    {
+      "metric": "mu_ec_analytic",
+      "expected": 0.5791688584955287,
+      "rel_tol": 1e-09,
+      "min_bound": 0.0,
+      "max_bound": 0.6
+    },
+    {
+      "metric": "mu_ec_mc",
+      "expected": 0.5791688584955287,
+      "rel_tol": 0.01,
+      "min_bound": 0.0,
+      "max_bound": 0.6
+    },
+    {
+      "metric": "mu_ec_rel_err",
+      "min_bound": 0.0,
+      "max_bound": 0.01
+    },
+    {
+      "metric": "t_ec_analytic",
+      "expected": 0.22041031036296685,
+      "rel_tol": 1e-09,
+      "min_bound": 0.0,
+      "max_bound": 0.704
+    },
+    {
+      "metric": "t_ec_mc",
+      "expected": 0.22041031036296685,
+      "rel_tol": 0.015,
+      "min_bound": 0.0,
+      "max_bound": 0.704
+    },
+    {
+      "metric": "t_ec_rel_err",
+      "min_bound": 0.0,
+      "max_bound": 0.015
+    },
+    {
+      "metric": "speedup_ratio",
+      "min_bound": 3.0,
+      "max_bound": 3.5
+    },
+    {
+      "metric": "goodput_gain_ratio",
+      "min_bound": 3.1,
+      "max_bound": 3.7
+    },
+    {
+      "metric": "g_ec_rel_err",
+      "min_bound": 0.0,
+      "max_bound": 0.015
+    },
+    {
+      "metric": "inversion_mu_delta",
+      "min_bound": 0.05,
+      "max_bound": 0.5
+    },
+    {
+      "metric": "a_work_prompt",
+      "expected": 0.301676502735554,
+      "rel_tol": 1e-09,
+      "min_bound": 0.0,
+      "max_bound": 1.0
+    },
+    {
+      "metric": "a_work_prompt_mc_err",
+      "min_bound": 0.0,
+      "max_bound": 0.02
+    },
+    {
+      "metric": "rho_eff_prompt",
+      "expected": 0.1810059016413324,
+      "rel_tol": 1e-09,
+      "min_bound": 0.0,
+      "max_bound": 0.6
+    },
+    {
+      "metric": "daf_analytic",
+      "expected": 1.2210100194910845,
+      "rel_tol": 1e-09,
+      "min_bound": 1.0,
+      "max_bound": 5.0
+    },
+    {
+      "metric": "daf_sim",
+      "expected": 1.2210100194910845,
+      "rel_tol": 0.01,
+      "min_bound": 1.0,
+      "max_bound": 5.0
+    },
+    {
+      "metric": "daf_rel_err",
+      "min_bound": 0.0,
+      "max_bound": 0.01
+    },
+    {
+      "metric": "raw_rho_eff_trip",
+      "min_bound": 0.81,
+      "max_bound": 1.5
+    },
+    {
+      "metric": "gated_rho_eff_trip",
+      "expected": 0.75,
+      "rel_tol": 1e-09,
+      "min_bound": 0.0,
+      "max_bound": 0.8
+    },
+    {
+      "metric": "gated_daf_trip",
+      "expected": 4.0,
+      "rel_tol": 1e-09,
+      "min_bound": 1.0,
+      "max_bound": 5.0
+    }
+  ],
+  "stage_files": [
+    "check_bprg_renewal.py"
+  ]
+}
