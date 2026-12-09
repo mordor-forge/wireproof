@@ -7,6 +7,7 @@ message: >-
 type: software
 version: 0.1.0
 date-released: "2026-12-09"
+repository-code: "https://github.com/mordor-forge/wireproof"
 abstract: >-
   Deterministic Rust + Lean 4 framework for building, composing, mutating,
   formally verifying, and numerically checking typed mathematical and physical

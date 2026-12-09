@@ -236,7 +236,7 @@ Build a complete, realistic mechanical/thermal engineering example proving every
 
 ## 9. Acceptance Criteria (Definition of Done)
 
-The implementation is complete when ALL of the following pass cleanly on `cachyos`:
+The implementation is complete when ALL of the following pass cleanly:
 1. `cargo test --workspace` — **100% pass, 0 warnings, 0 network calls**, covering:
    - Dimensional algebra & unit mismatch rejection
    - Domain interval subset/overlap/disjoint edge cases (incl. open/closed boundaries and NaN rejection)
