@@ -101,3 +101,29 @@ Exit codes: `0` passed, `1` failing verdict, `2` usage or I/O error. The worked 
 - Worked examples: [examples/thermal_beam](examples/thermal_beam/README.md) · [examples/pdelta_retry_bridge](examples/pdelta_retry_bridge/README.md) · [examples/bio_proofreading_bprg](examples/bio_proofreading_bprg/README.md)
 - Engineering specification & acceptance criteria: [docs/SPEC.md](docs/SPEC.md)
 - Agent working rules: [AGENTS.md](AGENTS.md)
+
+## Citation & Inspiration
+
+`wireproof` is an independent cleanroom Rust + Lean 4 implementation inspired by **FormalGen** (MIT LAMM Lab; [lamm-mit/FormalGen](https://github.com/lamm-mit/FormalGen)). If you use `wireproof` in research or engineering work, please cite the original FormalGen paper (also recorded in [CITATION.cff](CITATION.cff)):
+
+```bibtex
+@misc{marom2026formalgen,
+  title         = {FormalGen: Agentic formalization and verification of physical mechanisms for compositional design},
+  author        = {Lee Marom and Markus J. Buehler},
+  year          = {2026},
+  eprint        = {2611.41809},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.AI},
+  doi           = {10.48550/arXiv.2611.41809},
+  url           = {https://arxiv.org/abs/2611.41809}
+}
+```
+
+## License
+
+Dual-licensed under either of:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or https://www.apache.org/licenses/LICENSE-2.0)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or https://opensource.org/licenses/MIT)
+
+at your option. Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this repository, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

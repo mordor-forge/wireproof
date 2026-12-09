@@ -4,6 +4,7 @@ description = "Lean 4 emitter, statement lock, verifier drivers and bounded proo
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

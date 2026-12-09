@@ -1,0 +1,108 @@
+cff-version: 1.2.0
+title: wireproof
+message: >-
+  If you use wireproof, please cite the original FormalGen paper (Marom &
+  Buehler, 2026) whose methodology inspired this independent cleanroom
+  Rust + Lean 4 implementation, and optionally this repository.
+type: software
+version: 0.1.0
+date-released: "2026-12-09"
+abstract: >-
+  Deterministic Rust + Lean 4 framework for building, composing, mutating,
+  formally verifying, and numerically checking typed mathematical and physical
+  system models. Independent cleanroom implementation inspired by FormalGen.
+license:
+  - Apache-2.0
+  - MIT
+authors:
+  - family-names: De Trane
+    given-names: Giorgio
+    alias: Gdetrane
+    email: gdetrane@redhat.com
+keywords:
+  - lean4
+  - formal-verification
+  - string-diagrams
+  - dimensional-analysis
+  - scientific-discovery
+  - rust
+preferred-citation:
+  type: article
+  title: >-
+    FormalGen: Agentic formalization and verification of physical mechanisms
+    for compositional design
+  authors:
+    - family-names: Marom
+      given-names: Lee
+      affiliation: Massachusetts Institute of Technology
+    - family-names: Buehler
+      given-names: Markus J.
+      affiliation: Massachusetts Institute of Technology
+  year: 2026
+  month: 11
+  journal: "arXiv preprint arXiv:2611.41809"
+  doi: "10.48550/arXiv.2611.41809"
+  url: "https://arxiv.org/abs/2611.41809"
+  identifiers:
+    - type: doi
+      value: "10.48550/arXiv.2611.41809"
+    - type: other
+      value: "arXiv:2611.41809"
+      description: arXiv preprint identifier
+references:
+  - type: software
+    title: FormalGen
+    authors:
+      - family-names: Marom
+        given-names: Lee
+        affiliation: Massachusetts Institute of Technology
+      - family-names: Buehler
+        given-names: Markus J.
+        affiliation: Massachusetts Institute of Technology
+    year: 2026
+    repository-code: "https://github.com/lamm-mit/FormalGen"
+    notes: Reference Python implementation accompanying Marom & Buehler (2026).
+  - type: article
+    title: When proofreading improves both speed and accuracy
+    authors:
+      - family-names: Biswas
+        given-names: Arup
+      - family-names: Mahadevan
+        given-names: L.
+    year: 2026
+    month: 6
+    journal: "arXiv preprint arXiv:2606.12795"
+    doi: "10.48550/arXiv.2606.12795"
+    url: "https://arxiv.org/abs/2606.12795"
+    identifiers:
+      - type: doi
+        value: "10.48550/arXiv.2606.12795"
+      - type: other
+        value: "arXiv:2606.12795v2"
+        description: arXiv preprint identifier
+    notes: Primary cell-biology source for the examples/bio_proofreading_bprg/ worked example.
+  - type: article
+    title: Evolution of error correction through a need for speed
+    authors:
+      - family-names: Ravasio
+        given-names: Riccardo
+      - family-names: Husain
+        given-names: Kabir
+      - family-names: Evans
+        given-names: Constantine G.
+      - family-names: Phillips
+        given-names: Rob
+      - family-names: Ribezzi-Crivellari
+        given-names: Marco
+      - family-names: Szostak
+        given-names: Jack W.
+      - family-names: Murugan
+        given-names: Arvind
+    year: 2026
+    journal: Science
+    volume: 391
+    issue: 6787
+    start: 818
+    end: 824
+    doi: "10.1126/science.adt1275"
+    notes: Primary cell-biology source extended by Biswas & Mahadevan (2026) and referenced in examples/bio_proofreading_bprg/.

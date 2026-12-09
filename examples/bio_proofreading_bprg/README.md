@@ -37,3 +37,8 @@ rm -rf "$TMP"
 - **Lean 4.36.0 (`bprg_bridge.lean`):** **8/8** statement-locked theorems verified (`0` errors, `0` warnings, standard axioms `[propext, Classical.choice, Quot.sound]` only): `bio_separatrix_poly_equiv`, `bio_strong_stall_reversal`, `bio_general_renewal_error_guard`, `bio_goodput_cancellation_dominance`, `bio_hyperexp_finite_kex_dominance`, `cs_pdelta_margin_pos`, `bridge_load_coupled_subcritical_guard`, and `bridge_inputs_admissible_safe`.
 - **Sandboxed numerical check (`check_bprg_renewal.py`, 200,000 renewal + M/M/1 trials):** `21/21` metrics passed (`sep_identity_err = 0`, MC vs analytical `0.12%–0.31%` rel. error, P-Delta `0.088%` rel. error, `3.18×` latency speedup / `3.36×` goodput gain, and overload gate trip `0.8285 -> 0.75`, `DAF = 4.0`).
 - **Fault benchmark (`wireproof bench-faults`):** `8/8` faults detected (`100%`), `0%` false positives.
+
+## References
+
+- Arup Biswas and L. Mahadevan (2026). *When proofreading improves both speed and accuracy*. arXiv:2606.12795v2. DOI: `10.48550/arXiv.2606.12795` · https://arxiv.org/abs/2606.12795
+- Riccardo Ravasio, Kabir Husain, Constantine G. Evans, Rob Phillips, Marco Ribezzi-Crivellari, Jack W. Szostak, and Arvind Murugan (2026). *Evolution of error correction through a need for speed*. *Science*, **391**(6787):818–824. DOI: `10.1126/science.adt1275`
