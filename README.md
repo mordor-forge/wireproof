@@ -2,6 +2,10 @@
 
 Deterministic Rust + Lean 4 framework for building, composing, mutating, formally verifying, and numerically checking typed mathematical and physical system models.
 
+![wireproof live pipeline demo: cross-domain discovery, SVG string-diagram mutation, statement-lock guard, and live Lean 4.36.0 + numeric verification](docs/assets/wireproof-demo.webp)
+
+*36 s walkthrough of [`examples/bio_proofreading_bprg/`](examples/bio_proofreading_bprg/README.md) captured from live `wireproof` + Lean 4.36.0 runs ([download 1080p MP4](docs/assets/wireproof-demo.mp4)).*
+
 ## Why `wireproof`
 
 Most model-composition toolkits wrap fragile scripts around a single LLM SDK, hardcoded document parsers, and unchecked generated code. `wireproof` separates deterministic engineering guarantees from pluggable model providers:
